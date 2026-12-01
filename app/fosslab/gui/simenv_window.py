@@ -238,6 +238,8 @@ class SimEnvWindow(tk.Toplevel):
         ttk.Entry(wf, textvariable=self.wave_var, width=30).pack(side="left", padx=6)
         self.wave_log = tk.BooleanVar()
         ttk.Checkbutton(wf, text="log x axis", variable=self.wave_log).pack(side="left")
+        self.wave_logy = tk.BooleanVar()
+        ttk.Checkbutton(wf, text="log y", variable=self.wave_logy).pack(side="left", padx=(6, 0))
         ttk.Label(wf, style="Muted.TLabel", text="  e.g. vdb(out) after an ac analysis, v(out) after tran").pack(side="left")
 
         # Corners: a grid with one column per corner
@@ -362,6 +364,7 @@ class SimEnvWindow(tk.Toplevel):
         self._fill_corners()
         self.wave_var.set(self.setup.wave)
         self.wave_log.set(self.setup.wave_logx)
+        self.wave_logy.set(self.setup.wave_logy)
         mc = self.setup.montecarlo
         self.mc_runs.set(str(mc.runs))
         self.mc_var.set(mc.variation)
@@ -600,8 +603,11 @@ class SimEnvWindow(tk.Toplevel):
         if i is None:
             return
         o = self.setup.outputs[i]
-        d = RowDialog(self, f"Output {o.name}", self.OUT_SPEC,
-                      {f.name: getattr(o, f.name) for f in fields(o)})
+        vals = {f.name: getattr(o, f.name) for f in fields(o)}
+        vals["scale"] = f"{o.scale:g}".replace("e+0", "e").replace("e+", "e").replace("e-0", "e-")   # 1e6, not 1000000.0
+        for k in ("min", "max"):
+            vals[k] = "" if vals[k] is None else f"{vals[k]:g}"
+        d = RowDialog(self, f"Output {o.name}", self.OUT_SPEC, vals)
         if d.result:
             self.setup.outputs[i] = self._out_from(d.result)
             self._fill_outputs()
@@ -680,6 +686,7 @@ class SimEnvWindow(tk.Toplevel):
         self._read_corners()
         self.setup.wave = self.wave_var.get().strip()
         self.setup.wave_logx = bool(self.wave_log.get())
+        self.setup.wave_logy = bool(self.wave_logy.get())
         try:
             self.setup.montecarlo = simenv.MonteCarlo(int(self.mc_runs.get()), self.mc_var.get(),
                                                    int(self.mc_seed.get()), int(self.mc_jobs.get()))
@@ -777,9 +784,10 @@ class SimEnvWindow(tk.Toplevel):
                 npass = sum(1 for x in xs if o.passes(x))
                 spec = self._spec(o)
                 tag = () if spec == "" else (("pass",) if npass == len(xs) else ("fail",))
+                sh = o.shown_stats(st)
                 t.insert("", "end", iid=o.name, tags=tag, values=(
-                    self._label(o), simenv.fmt(o.show(st["mean"])), simenv.fmt(abs(o.show(st["std"]))),
-                    simenv.fmt(o.show(st["min"])), simenv.fmt(o.show(st["max"])), spec,
+                    self._label(o), simenv.fmt(sh["mean"]), simenv.fmt(sh["std"]),
+                    simenv.fmt(sh["min"]), simenv.fmt(sh["max"]), spec,
                     f"{100 * npass / len(xs):.1f}" if spec else ""))
             if outs:
                 t.selection_set(outs[0].name)

@@ -35,6 +35,15 @@ python3 -m fosslab -w \$W mc opamp_tut tb_opamp_ac -n 20 > \$W/m.txt && grep -q 
 python3 -m fosslab -w \$W va opamp_tut opamp > \$W/va.txt; grep -q '^VA opamp_tut/opamp: PASS' \$W/va.txt && echo 'PASS Verilog-A compile'
 python3 -m fosslab -w \$W mc opamp_tut tb_opamp_ac --setup model -n 10 > \$W/v.txt && grep -q '^pm ' \$W/v.txt && echo 'PASS model Monte Carlo'
 " || { echo "FAIL op-amp example"; fail=1; }
+echo "== projects: logic, op-amp project (chaining, same chips, re-runs), window"
+"$RUN" bash -c "
+set -e
+python3 $HERE/test_project.py
+rc=0; python3 $HERE/test_project.py --run $TMP/opamp > $TMP/project.txt 2>&1 || rc=1
+grep -E '^(PASS|FAIL)|passed,' $TMP/project.txt; [ \$rc = 0 ]
+exec 3>$TMP/display3; Xvfb -displayfd 3 -screen 0 1400x900x24 -nolisten tcp >/dev/null 2>&1 & XP=\$!
+sleep 2; DISPLAY=:\$(cat $TMP/display3) python3 $HERE/test_project.py --gui $TMP/opamp; rc=\$?
+kill \$XP; exit \$rc" || { echo "FAIL projects"; fail=1; }
 
 if command -v podman >/dev/null && [ "${FOSSLAB_SKIP_ROOT_TESTS:-}" != 1 ]; then
     echo "== courses on the server side (root, in throwaway CentOS 7 / Rocky 9 / Ubuntu containers)"

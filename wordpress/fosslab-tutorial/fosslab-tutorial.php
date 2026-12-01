@@ -3,7 +3,7 @@
  * Plugin Name:       FOSSLab Tutorial
  * Plugin URI:        https://memristors.uib.es/index.php/education/fosslab/
  * Description:       The analog design flow with free tools and the IHP SG13G2 open PDK: an op-amp from schematic to post-layout simulation. Insert with [fosslab_tutorial] (all chapters, with navigation) or [fosslab_chapter slug="..."].
- * Version:           0.1.0
+ * Version:           0.2.0
  * Requires at least: 5.8
  * Requires PHP:      7.4
  * Author:            R. Picos (Universitat de les Illes Balears)
@@ -15,7 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'FOSSLAB_TUT_VERSION', '0.1.0' );
+define( 'FOSSLAB_TUT_VERSION', '0.2.0' );
 define( 'FOSSLAB_TUT_DIR', plugin_dir_path( __FILE__ ) );
 define( 'FOSSLAB_TUT_URL', plugin_dir_url( __FILE__ ) );
 
@@ -37,6 +37,38 @@ function fosslab_tut_find( $slug ) {
 		}
 	}
 	return array( -1, null );
+}
+
+/**
+ * Chapter numbers, as the chapters' texts use them: the first chapter is 0;
+ * a chapter with "parent": "<slug>" in chapters.json is a part of that
+ * chapter, numbered 13.1, 13.2... and listed under it.
+ */
+function fosslab_tut_numbers() {
+	static $numbers = null;
+	if ( null === $numbers ) {
+		$numbers = array();
+		$top     = -1;
+		$sub     = array();
+		$of      = array();
+		foreach ( fosslab_tut_chapters() as $i => $c ) {
+			if ( empty( $c['parent'] ) ) {
+				++$top;
+				$of[ $c['slug'] ] = $top;
+				$numbers[ $i ]    = (string) $top;
+			} else {
+				$p             = $c['parent'];
+				$sub[ $p ]     = isset( $sub[ $p ] ) ? $sub[ $p ] + 1 : 1;
+				$numbers[ $i ] = ( isset( $of[ $p ] ) ? $of[ $p ] : '?' ) . '.' . $sub[ $p ];
+			}
+		}
+	}
+	return $numbers;
+}
+
+/** The slug of the chapter a page belongs to (itself, or its parent). */
+function fosslab_tut_group( $c ) {
+	return empty( $c['parent'] ) ? $c['slug'] : $c['parent'];
 }
 
 /** Settings used inside the chapters as {{name}}. */
@@ -101,16 +133,34 @@ function fosslab_tut_shortcode( $atts ) {
 	}
 
 	$out  = '<div id="fosslab" class="fosslab">';
-	$out .= '<nav class="fosslab-toc" aria-label="' . esc_attr__( 'Tutorial chapters', 'fosslab-tutorial' ) . '"><ol>';
+	$nums  = fosslab_tut_numbers();
+	$group = fosslab_tut_group( $cur );
+	$out  .= '<nav class="fosslab-toc" aria-label="' . esc_attr__( 'Tutorial chapters', 'fosslab-tutorial' ) . '"><ol>';
+	$open  = false;            // inside a nested list of parts
 	foreach ( $chapters as $i => $c ) {
+		$is_sub = ! empty( $c['parent'] );
+		if ( $is_sub && $c['parent'] !== $group ) {
+			continue;          // the parts of the other chapters stay folded
+		}
+		if ( $is_sub && ! $open ) {
+			$out .= '<ol class="fosslab-parts">';
+			$open = true;
+		} elseif ( ! $is_sub ) {
+			$out .= $open ? '</ol></li>' : ( $i > 0 ? '</li>' : '' );
+			$open = false;
+		}
 		$cls  = $i === $idx ? ' class="current"' : '';
 		$tag  = ! empty( $c['draft'] ) ? ' <span class="fosslab-badge">' . esc_html__( 'in preparation', 'fosslab-tutorial' ) . '</span>' : '';
-		$out .= '<li' . $cls . '><a href="' . fosslab_tut_link( $c['slug'] ) . '">' . esc_html( $c['title'] ) . '</a>' . $tag . '</li>';
+		$num  = '<span class="fosslab-num">' . esc_html( $nums[ $i ] ) . '</span> ';
+		$out .= '<li' . $cls . '><a href="' . fosslab_tut_link( $c['slug'] ) . '">' . $num . esc_html( $c['title'] ) . '</a>' . $tag;
+		if ( $is_sub ) {
+			$out .= '</li>';
+		}
 	}
-	$out .= '</ol></nav>';
+	$out .= ( $open ? '</ol></li>' : '</li>' ) . '</ol></nav>';
 
 	$out .= '<article class="fosslab-chapter">';
-	$out .= '<p class="fosslab-kicker">' . esc_html( sprintf( __( 'Chapter %1$d of %2$d', 'fosslab-tutorial' ), $idx + 1, count( $chapters ) ) );
+	$out .= '<p class="fosslab-kicker">' . esc_html( sprintf( __( 'Chapter %s', 'fosslab-tutorial' ), $nums[ $idx ] ) );
 	if ( ! empty( $cur['minutes'] ) ) {
 		$out .= ' · ' . esc_html( sprintf( __( 'about %d min', 'fosslab-tutorial' ), $cur['minutes'] ) );
 	}
@@ -120,14 +170,26 @@ function fosslab_tut_shortcode( $atts ) {
 	}
 	$out .= fosslab_tut_render_chapter_body( $cur );
 
+	// a chapter with parts: their list at the end
+	$parts = array();
+	foreach ( $chapters as $i => $c ) {
+		if ( ! empty( $c['parent'] ) && $c['parent'] === $cur['slug'] ) {
+			$parts[] = '<li><a href="' . fosslab_tut_link( $c['slug'] ) . '">' . esc_html( $nums[ $i ] . ' ' . $c['title'] ) . '</a>'
+				. ( ! empty( $c['minutes'] ) ? ' <span class="fosslab-min">' . esc_html( sprintf( __( '%d min', 'fosslab-tutorial' ), $c['minutes'] ) ) . '</span>' : '' ) . '</li>';
+		}
+	}
+	if ( $parts ) {
+		$out .= '<div class="fosslab-parts-list"><h3>' . esc_html__( 'In this chapter', 'fosslab-tutorial' ) . '</h3><ol>' . implode( '', $parts ) . '</ol></div>';
+	}
+
 	$out .= '<nav class="fosslab-pager">';
 	if ( $idx > 0 ) {
 		$p    = $chapters[ $idx - 1 ];
-		$out .= '<a class="prev" href="' . fosslab_tut_link( $p['slug'] ) . '">← ' . esc_html( $p['title'] ) . '</a>';
+		$out .= '<a class="prev" href="' . fosslab_tut_link( $p['slug'] ) . '">← ' . esc_html( $nums[ $idx - 1 ] . ' ' . $p['title'] ) . '</a>';
 	}
 	if ( $idx < count( $chapters ) - 1 ) {
 		$n    = $chapters[ $idx + 1 ];
-		$out .= '<a class="next" href="' . fosslab_tut_link( $n['slug'] ) . '">' . esc_html( $n['title'] ) . ' →</a>';
+		$out .= '<a class="next" href="' . fosslab_tut_link( $n['slug'] ) . '">' . esc_html( $nums[ $idx + 1 ] . ' ' . $n['title'] ) . ' →</a>';
 	}
 	$out .= '</nav></article></div>';
 	return $out;
@@ -197,9 +259,10 @@ function fosslab_tut_settings_page() {
 	}
 	echo '</table>';
 	submit_button();
-	echo '</form><h2>' . esc_html__( 'Chapters', 'fosslab-tutorial' ) . '</h2><ol>';
-	foreach ( fosslab_tut_chapters() as $c ) {
-		echo '<li><code>' . esc_html( $c['slug'] ) . '</code> ' . esc_html( $c['title'] ) . ( ! empty( $c['draft'] ) ? ' <em>(' . esc_html__( 'in preparation', 'fosslab-tutorial' ) . ')</em>' : '' ) . '</li>';
+	echo '</form><h2>' . esc_html__( 'Chapters', 'fosslab-tutorial' ) . '</h2><table class="widefat striped"><tbody>';
+	$nums = fosslab_tut_numbers();
+	foreach ( fosslab_tut_chapters() as $i => $c ) {
+		echo '<tr><td>' . esc_html( $nums[ $i ] ) . '</td><td><code>' . esc_html( $c['slug'] ) . '</code></td><td>' . esc_html( $c['title'] ) . ( ! empty( $c['draft'] ) ? ' <em>(' . esc_html__( 'in preparation', 'fosslab-tutorial' ) . ')</em>' : '' ) . '</td></tr>';
 	}
-	echo '</ol></div>';
+	echo '</tbody></table></div>';
 }

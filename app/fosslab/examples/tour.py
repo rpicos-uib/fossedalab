@@ -78,7 +78,7 @@ def marks(win) -> list[tuple[int, int, int]]:
 
     # 1 menu bar: just right of "Help"
     mf = tkfont.nametofont("TkMenuFont")
-    menu_w = sum(mf.measure(t) + 20 for t in ("File", "Cell", "Tools", "Help"))
+    menu_w = sum(mf.measure(t) + 20 for t in ("File", "Cell", "Projects", "Tools", "Help"))
     out.append((1, menu_w + R + 8, -menubar_height(root) // 2))
 
     # 2 workspace path

@@ -1,0 +1,44 @@
+<p>Parts 13.1 to 13.4 built offset, gain and CMRR. <code>opamp_full</code> has four more testbenches, each a small lesson in measuring with ngspice. Open them from the Library Manager (library <code>opamp_tut</code>) while you read.</p>
+
+<h3>PSRR</h3>
+<p><code>tb_opamp_psrr</code> is <code>tb_cmrr</code> of part 13.3 with the AC signal moved from the inputs to the supply (<code>VVDD</code>: <code>dc {vdd} ac 1</code>): its output is the gain from VDD to OUT, <code>asup</code>, and PSRR<sup>+</sup> = A0 − asup, with A0 from step <code>gain</code> exactly as for CMRR. Over the corners PSRR<sup>+</sup> goes from 59.3 to 63.0 dB; over mismatch it is 61.6 ± 1.0 dB.</p>
+
+<h3>Noise</h3>
+<p><code>tb_opamp_noise</code> runs ngspice's <code>noise</code> analysis at the op-amp's own operating point (INN at V<sub>CM</sub> + offset, from step <code>offset</code>) and refers the output noise to the input source:</p>
+<pre class="fl-nocopy"><code>noise v(out) vin dec 20 1 100Meg
+setplot noise1
+let vn1k = inoise_spectrum[60]     * 20 points per decade from 1 Hz: point 60 is 1 kHz
+let vn1m = inoise_spectrum[120]    * and point 120 is 1 MHz</code></pre>
+<p>(ngspice's <code>meas</code> does not work on noise analyses, hence the indices.) The setup draws the spectrum of every corner, with both axes logarithmic (<em>Outputs</em>: <code>noise1.inoise_spectrum</code>, <em>log x axis</em>, <em>log y</em>):</p>
+<figure><img src="{{img}}/full_noise_waves.png" alt="Input noise spectra"><figcaption>Input-referred noise, 15 corners: 1/f noise up to about 1 MHz, then the white floor; above 10 MHz it rises again, as the gain that divides the output noise falls.</figcaption></figure>
+<p>At 1 kHz the noise is 346 nV/√Hz (typical), more than ten times the 25.3 nV/√Hz at 1 MHz, near the white floor: in any low-frequency application this op-amp is limited by the flicker noise of its input pair. Larger input transistors (more W·L) are the cure.</p>
+
+<h3>Input common-mode range: a loop inside ngspice</h3>
+<p>The input common-mode range is where the op-amp still works as an op-amp. A follower is a poor test: even with its gain collapsed below 20, a follower's output still follows the input within a few mV. So <code>tb_opamp_icmr</code> measures the gain itself. It is <code>tb_opamp_ac</code> (the 1 GΩ resistor closes the loop for DC only) with a <code>.control</code> block that steps V<sub>CM</sub> from 0 to 1.2 V in 10 mV and runs a small AC analysis at every step:</p>
+<pre class="fl-nocopy"><code>let vcms = 0.01*vector(121)
+let k = 0
+while k &lt; 121
+  let x = vcms[k]
+  alter vin dc = $&amp;x
+  ac dec 1 10 1Meg
+  let ga = vdb(out)
+  let const.g10[k] = ga[0]      * gain at 10 Hz: the DC gain
+  let const.g1m[k] = ga[5]      * gain at 1 MHz: the gain-bandwidth
+  let k = k + 1
+end</code></pre>
+<p>Then it looks for the range where the DC gain is within 6 dB of A0 and the gain at 1 MHz within 3 dB of its value at V<sub>CM</sub> = 0.8 V. Both references come from step <code>gain</code>, as the inputs <code>a0 = gain.a0</code> and <code>ugf = gain.ugf</code> (the gain at 1 MHz of a one-pole op-amp is 20·log<sub>10</sub>(UGF / 1 MHz)).</p>
+<figure><img src="{{img}}/xschem_tb_icmr.png" alt="Input range testbench"><figcaption><code>tb_opamp_icmr</code>: the testbench of chapter 3 with a loop in its <code>.control</code> block.</figcaption></figure>
+<figure><img src="{{img}}/full_range_waves.png" alt="Gain at 1 MHz versus input common mode"><figcaption>Gain at 1 MHz against V<sub>CM</sub>, 15 corners. Below about 0.3 V the tail transistor M5 leaves saturation and the bias current falls; above about 1 V the input pair M1-M2 goes into triode.</figcaption></figure>
+<p>Both limits are those of the textbook: V<sub>CM,min</sub> = V<sub>GS1</sub> + V<sub>DS,sat5</sub> and V<sub>CM,max</sub> = V<sub>DD</sub> − |V<sub>GS3</sub>| + V<sub>TH1</sub>. Typical: 0.32 to 0.96 V. Worst corners: 0.40 to 0.90 V, which still includes the 0.8 V used everywhere in this tutorial, but with only 0.1 V to spare at the top.</p>
+<div class="fl-note">The low end is a good example of why the definition matters: at V<sub>CM</sub> = 0.2 V the DC gain is still 59 dB (less current, more gain), but the gain-bandwidth has fallen by 14 dB. Judged on DC gain alone the range would look much wider than it is.</div>
+
+<h3>Output swing</h3>
+<p><code>tb_opamp_swing</code> is open loop again, with INN at V<sub>CM</sub> + offset. A DC sweep moves INP 5 mV either side of INN, which drives the output from rail to rail. The swing is where the incremental gain (the derivative of V<sub>OUT</sub> with respect to V<sub>IN</sub>) falls to half its maximum:</p>
+<pre class="fl-nocopy"><code>dc vin $&amp;lo $&amp;hi 10u
+let g = abs(deriv(v(out)))
+meas dc gmax max g
+let ghalf = gmax / 2
+meas dc vout_lo find v(out) when g=$&amp;ghalf rise=1
+meas dc vout_hi find v(out) when g=$&amp;ghalf fall=1</code></pre>
+<p>Without the offset from step <code>offset</code> the sweep would not be centred on the transition, and in Monte Carlo it would miss it altogether: the whole transition, rail to rail, is about 1 mV wide, less than the σ of the offset.</p>
+

@@ -1,0 +1,65 @@
+<p>So far you copied testbenches. Now you make one: CMRR, which needs two inputs from two different steps.</p>
+
+<h3>The measurement</h3>
+<p>The common-mode rejection ratio is the differential gain divided by the common-mode gain: in dB, a subtraction. The common-mode gain is easy to measure: the open-loop testbench with the same AC signal on both inputs. The differential gain is already measured, by step <code>gain</code>. So the new testbench takes it as a design variable, <code>a0</code>, and lets ngspice subtract. It also needs the offset, like every open-loop testbench.</p>
+
+<div class="fl-step"><h4>1. Start from a copy</h4>
+<p>Select <code>work / tb_ol</code> (yours), <em>Cell &gt; Copy cell...</em>, to <code>work</code>, name <code>tb_cmrr</code>. Select it and press <em>Schematic</em>.</p>
+</div>
+
+<div class="fl-step"><h4>2. Edit the schematic</h4>
+<ol>
+<li>Click source <code>VINN</code>, press <kbd>q</kbd>, and set its value to <code>dc {vcm+vos} ac 1</code>. Now both inputs carry the AC signal; INN stays at V<sub>CM</sub> + offset for DC.</li>
+<li>Click the <code>NGSPICE</code> text block, press <kbd>q</kbd>, and replace its value with:
+<pre><code>.param vdd=1.2 vcm=0.8 ibias=10u cl=1p
+* the op-amp's offset, from step offset
+.param vos=0
+* the differential gain in dB at 10 Hz, from step gain
+.param a0=57.6
+.csparam a0_db={a0}
+.param temp=27
+.control
+save all
+op
+let vout = v(out)
+print vout
+write tb_cmrr.raw
+set appendwrite
+* both inputs move together: the common-mode gain
+ac dec 20 1 1G
+let gcm = vdb(out)
+meas ac acm find gcm at=10
+let cmrr = a0_db - acm
+print cmrr
+write tb_cmrr.raw
+.endc</code></pre></li>
+<li>Save (<kbd>Ctrl</kbd>+<kbd>s</kbd>).</li>
+</ol>
+<p><code>.param</code> values live in the netlist; the <code>.control</code> block cannot read them. <code>.csparam</code> copies one into the control block's world, so <code>let cmrr = a0_db - acm</code> can use it.</p>
+<figure><img src="{{img}}/xschem_tb_cmrr.png" alt="CMRR testbench"><figcaption>The CMRR testbench (here <code>opamp_tut/tb_opamp_cmrr</code>, the same as yours): both inputs carry the AC signal.</figcaption></figure>
+</div>
+
+<div class="fl-step"><h4>3. Its setup</h4>
+<p><em>Sim. Environment</em> of <code>work/tb_cmrr</code>, the default setup (the copy also brought setup <code>full</code>; you do not need it):</p>
+<ol>
+<li>Tab <em>Design variables</em>: <em>Read from schematic</em>. <code>a0</code> appears, with 57.6.</li>
+<li>Tab <em>Outputs</em>: delete <code>a0</code>, <code>ugf</code> and <code>pm</code> (this testbench does not measure them any more). Keep <code>vout</code>. <em>Add</em> <code>acm</code> (Label: Common-mode gain, Unit: dB) and <code>cmrr</code> (Label: CMRR (10 Hz), Lower limit: 60, Unit: dB); no expressions, the testbench prints both.</li>
+<li><em>Save setup</em>. Optional: <em>Run nominal</em>, to check that the testbench runs and prints <code>acm</code> and <code>cmrr</code>. (With <code>vos</code> = 0 and the default <code>a0</code> the numbers are only approximate: the project gives the right ones.)</li>
+</ol>
+</div>
+
+<div class="fl-step"><h4>4. The step, with two inputs</h4>
+<p>In the Project window, <em>Add step...</em>: testbench <code>work/tb_cmrr</code>, default setup, corners; the name is <code>cmrr</code>. Then two inputs:</p>
+<table>
+<tr><th>Design variable</th><th>takes from step</th><th>output</th><th>as</th><th>Expression</th></tr>
+<tr><td><code>vos</code></td><td>offset</td><td>vos</td><td>the same corner / Monte Carlo run</td><td><code>offset.vos</code></td></tr>
+<tr><td><code>a0</code></td><td>gain</td><td>a0</td><td>the same corner / Monte Carlo run</td><td><code>gain.a0</code></td></tr>
+</table>
+<figure><img src="{{img}}/proj_my_cmrr_step.png" alt="Step cmrr with two inputs"><figcaption>Step <code>cmrr</code>: two inputs, from two steps.</figcaption></figure>
+<p>At corner <code>ss_125C</code> the step gets the offset measured at <code>ss_125C</code> and the gain measured at <code>ss_125C</code>.</p>
+</div>
+
+<div class="fl-step"><h4>5. Run</h4>
+<p><em>Run project</em>: <code>offset</code> and <code>gain</code> are kept, <code>cmrr</code> runs. CMRR from 61.8 to 66.4 dB over the corners: above the 60 dB specification everywhere.</p>
+<figure><img src="{{img}}/proj_my_cmrr_results.png" alt="Three steps"><figcaption>Three steps. The table's rows for <code>cmrr</code>: the common-mode gain is about −6.5 dB, 64 dB below the differential gain.</figcaption></figure>
+</div>

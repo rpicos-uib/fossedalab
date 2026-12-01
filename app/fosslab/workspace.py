@@ -407,6 +407,13 @@ class Workspace:
             # testbench next to it): point those at the copy.
             self.replace_references(f"{src_lib}/{cell}/{cell}.sym",
                                     f"{dst_lib}/{new_cell}/{new_cell}.sym", only_dir=target)
+            # a testbench writes and graphs <cell>.raw: the copy's own
+            sch = target / f"{new_cell}.sch"
+            if sch.is_file() and new_cell != cell:
+                t = sch.read_text(errors="replace")
+                t2 = t.replace(f"{cell}.raw", f"{new_cell}.raw")
+                if t2 != t:
+                    sch.write_text(t2)
             gds = target / f"{new_cell}.gds"
             if gds.exists() and new_cell != cell:
                 from . import templates

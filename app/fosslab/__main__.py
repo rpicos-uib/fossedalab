@@ -242,10 +242,10 @@ def cmd_sweep(ws: Workspace, args) -> int:
         rs = simenv.run_montecarlo(ws, lib, cell, setup)
         print(f"\n{'output':16s} {'mean':>12s} {'std':>12s} {'min':>12s} {'max':>12s}")
         for o in rs.outputs:
-            st = rs.stats(o.name)
+            st = o.shown_stats(rs.stats(o.name))
             if st:
-                print(f"{o.name:16s} {simenv.fmt(o.show(st['mean'])):>12s} {simenv.fmt(abs(o.show(st['std']))):>12s} "
-                      f"{simenv.fmt(o.show(st['min'])):>12s} {simenv.fmt(o.show(st['max'])):>12s}")
+                print(f"{o.name:16s} {simenv.fmt(st['mean']):>12s} {simenv.fmt(st['std']):>12s} "
+                      f"{simenv.fmt(st['min']):>12s} {simenv.fmt(st['max']):>12s}")
         y = rs.yield_()
         if y is not None:
             print(f"yield: {100 * y:.1f} %")
@@ -257,6 +257,63 @@ def cmd_sweep(ws: Workspace, args) -> int:
             print(f"{o.name:16s}" + "".join(f"{simenv.fmt(o.show(r.values.get(o.name))):>14s}" for r in rs.results))
     print(f"results: {rs.run_dir}/results.csv")
     return 0 if all(r.ok for r in rs.results) else 1
+
+
+def cmd_project(ws: Workspace, args) -> int:
+    """Projects: several simulations in order, some using others' results."""
+
+    from . import project as pj
+
+    if args.action == "list" or not args.name:
+        names = pj.Project.names(ws)
+        if not names:
+            print(f"no projects in {pj.Project.dir(ws)}")
+        for n in names:
+            try:
+                p = pj.Project.load(ws, n)
+                print(f"{n:20s} {len(p.steps)} steps  {p.title}")
+            except pj.ProjectError as e:
+                print(f"{n:20s} ERROR {e}")
+        return 0
+    if args.action == "gui":
+        from .gui.app import run_project
+        return run_project(ws, args.name)
+    p = pj.Project.load(ws, args.name)
+    if args.action == "show":
+        print(f"project {p.name}: {p.title}")
+        try:
+            order = [s.name for s in p.order()]
+        except pj.ProjectError:
+            order = [s.name for s in p.steps]
+        for s in sorted(p.steps, key=lambda s: order.index(s.name) if s.name in order else 99):
+            print(f"  {s.name:12s} {s.label():34s} {pj.KIND_LABEL.get(s.analysis, s.analysis):12s}"
+                  + ("" if s.enabled else " (disabled)"))
+            for var, expr in s.inputs.items():
+                print(f"  {'':12s}   {var} = {expr}")
+        for prob in p.problems(ws):
+            print("  problem:", prob)
+        res = pj.load_results(ws, p)
+        if res:
+            _print_project_table(p, res)
+        return 0
+    try:
+        res = pj.run(ws, p, only=args.steps or None, force=args.force)
+    except pj.ProjectError as e:
+        sys.exit(f"fosslab: {e}")
+    _print_project_table(p, {**pj.load_results(ws, p), **res})
+    print(f"results: {pj.run_root(ws, p.name)}/results.csv")
+    return 0 if all(r.ok for x in res.values() for r in x.rs.results) else 1
+
+
+def _print_project_table(p, results) -> None:
+    from . import project as pj
+
+    print(f"\n{'step':12s} {'output':10s} {'spec':>12s} {'mean':>11s} {'σ':>10s} {'min':>11s} {'max':>11s} {'pass':>7s}")
+    for r in pj.table(results, p):
+        rate = "" if r["pass_rate"] is None else f"{100 * r['pass_rate']:.0f} %"
+        std = simenv.fmt(r.get("std")) if r["kind"] == "montecarlo" else ""
+        print(f"{r['step']:12s} {r['output']:10s} {r['spec']:>12s} {simenv.fmt(r.get('mean')):>11s} {std:>10s} "
+              f"{simenv.fmt(r.get('min')):>11s} {simenv.fmt(r.get('max')):>11s} {rate:>7s}")
 
 
 def cmd_example(ws: Workspace, args) -> int:
@@ -462,6 +519,13 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--variation", choices=list(simenv.VARIATIONS))
     s.add_argument("--seed", type=int)
     s.set_defaults(func=cmd_sweep)
+
+    s = sub.add_parser("project", help="projects: simulations in order, later ones using earlier results")
+    s.add_argument("action", nargs="?", default="list", choices=["list", "show", "run", "gui"])
+    s.add_argument("name", nargs="?")
+    s.add_argument("steps", nargs="*", help="run only these steps (and what they need)")
+    s.add_argument("--force", action="store_true", help="run again steps that have not changed")
+    s.set_defaults(func=cmd_project)
 
     s = sub.add_parser("example", help="install the tutorial's reference op-amp library")
     s.add_argument("name", choices=["opamp"])

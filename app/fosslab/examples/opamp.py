@@ -164,7 +164,7 @@ def _graph(x: int, y: int, w: int, h: int, props: dict[str, str]) -> str:
 
 
 def tb_ac_schematic(paths, dut: str, tb: str, control: str = AC_CONTROL, models: str = MODELS,
-                    title: str = "") -> str:
+                    title: str = "", graphs: bool = True) -> str:
     b = xschemfile.SchematicBuilder(lambda ref: hierarchy.resolve_symbol(ref, paths))
     b.device(dut, 600, -350, {"name": "x1"},
              {"INP": "inp", "INN": "inn", "OUT": "out", "IBIAS": "ib", "VDD": "vdd", "VSS": "GND"})
@@ -179,6 +179,8 @@ def tb_ac_schematic(paths, dut: str, tb: str, control: str = AC_CONTROL, models:
     # the model card makes the MODELS block wide: keep the control block clear of it
     b.code(300, 0, "NGSPICE", control.replace("{tb}", tb))
     b.lines.append(f"T {{{title or 'Open-loop AC: RFB-CFB close the loop for DC only'}}} 100 -700 0 0 0.4 0.4 {{}}")
+    if not graphs:
+        return b.text()
     b.lines.append(_graph(1000, -700, 600, 300, {
         "y1": "-20", "y2": "70", "divy": "9", "subdivy": "1", "x1": "0", "x2": "10", "divx": "10",
         "subdivx": "8", "logx": "1", "node": '"gain;out db20()"', "color": "4",
@@ -194,23 +196,110 @@ def tb_ac_schematic(paths, dut: str, tb: str, control: str = AC_CONTROL, models:
     return b.text()
 
 
-def tb_tran_schematic(paths, tb: str) -> str:
+def tb_follower_schematic(paths, tb: str, vin: str, control: str, title: str, graph: dict | None = None,
+                          dut: str = "opamp_tut/opamp/opamp.sym") -> str:
+    """The op-amp as a unity-gain follower (INN = OUT) driven by ``vin``."""
+
     b = xschemfile.SchematicBuilder(lambda ref: hierarchy.resolve_symbol(ref, paths))
-    b.device("opamp_tut/opamp/opamp.sym", 600, -350, {"name": "x1"},
+    b.device(dut, 600, -350, {"name": "x1"},
              {"INP": "inp", "INN": "out", "OUT": "out", "IBIAS": "ib", "VDD": "vdd", "VSS": "GND"})
     b.device("devices/vsource.sym", 100, -350, {"name": "VVDD", "value": "{vdd}"}, {"p": "vdd", "m": "GND"})
     b.device("devices/isource.sym", 250, -350, {"name": "IB", "value": "{ibias}"}, {"p": "vdd", "m": "ib"})
-    b.device("devices/vsource.sym", 400, -200,
-             {"name": "VIN", "value": "pulse({vlow} {vhigh} 1u 1n 1n 1u 2u)"}, {"p": "inp", "m": "GND"})
+    b.device("devices/vsource.sym", 400, -200, {"name": "VIN", "value": vin}, {"p": "inp", "m": "GND"})
     b.device("devices/capa.sym", 850, -250, {"name": "CL", "value": "{cl}", "m": "1"}, {"p": "out", "m": "GND"})
     b.code(0, 0, "MODELS", MODELS, models=True)
-    b.code(300, 0, "NGSPICE", TRAN_CONTROL.replace("{tb}", tb))
-    b.lines.append("T {Unity-gain follower: slew rate and settling} 100 -700 0 0 0.4 0.4 {}")
-    b.lines.append(_graph(1000, -700, 700, 380, {
+    b.code(300, 0, "NGSPICE", control.replace("{tb}", tb))
+    b.lines.append(f"T {{{title}}} 100 -700 0 0 0.4 0.4 {{}}")
+    if graph:
+        b.lines.append(_graph(1000, -700, 700, 380, graph))
+    return b.text()
+
+
+def tb_tran_schematic(paths, tb: str) -> str:
+    return tb_follower_schematic(paths, tb, "pulse({vlow} {vhigh} 1u 1n 1n 1u 2u)", TRAN_CONTROL,
+                                 "Unity-gain follower: slew rate and settling", {
         "y1": "0.6", "y2": "1.1", "divy": "5", "subdivy": "1", "x1": "0", "x2": "4e-6", "divx": "8",
         "subdivx": "1", "node": '"inp\nout"', "color": "4 7", "dataset": "-1", "unitx": "1",
-        "sim_type": "tran", "autoload": "1", "rawfile": f"[fosslab_simdir]/{tb}.raw"}))
+        "sim_type": "tran", "autoload": "1", "rawfile": f"[fosslab_simdir]/{tb}.raw"})
+
+
+# --- the project's testbenches: offset first, then the open-loop gain using it ------------
+
+OFFSET_CONTROL = """
+.param vdd=1.2 vcm=0.8 ibias=10u cl=1p
+.param temp=27
+.control
+op
+* in a follower OUT = INP + offset (referred to the input)
+let vos = v(out) - v(inp)
+print vos
+.endc
+"""
+
+OL_CONTROL = """
+.param vdd=1.2 vcm=0.8 ibias=10u cl=1p
+* the op-amp's offset, measured by tb_opamp_offset (project opamp_char gives it)
+.param vos=0
+.param temp=27
+.control
+save all
+op
+let vout = v(out)
+print vout
+write {tb}.raw
+set appendwrite
+ac dec 50 1 10G
+let gain = vdb(out)
+let phase = 180/PI*cph(out)
+meas ac a0 find gain at=10
+meas ac ugf when gain=0
+meas ac phu find phase when gain=0
+let pm = phu + 180
+print pm
+write {tb}.raw
+.endc
+"""
+
+
+def tb_offset_schematic(paths, tb: str, dut: str) -> str:
+    return tb_follower_schematic(paths, tb, "{vcm}", OFFSET_CONTROL,
+                                 "Offset: in a unity-gain follower, OUT - INP is the offset", dut=dut)
+
+
+def tb_open_loop_schematic(paths, tb: str, dut: str, control: str, title: str,
+                           vin: str = "dc {vcm} ac 1", vinn: str = "{vcm+vos}", vdd: str = "{vdd}",
+                           graph: dict | None = None) -> str:
+    """The op-amp with no feedback: INP driven by ``vin``, INN by ``vinn``
+    (by default VCM + the op-amp's offset), the supply by ``vdd``."""
+
+    b = xschemfile.SchematicBuilder(lambda ref: hierarchy.resolve_symbol(ref, paths))
+    b.device(dut, 600, -350, {"name": "x1"},
+             {"INP": "inp", "INN": "inn", "OUT": "out", "IBIAS": "ib", "VDD": "vdd", "VSS": "GND"})
+    b.device("devices/vsource.sym", 100, -350, {"name": "VVDD", "value": vdd}, {"p": "vdd", "m": "GND"})
+    b.device("devices/isource.sym", 250, -350, {"name": "IB", "value": "{ibias}"}, {"p": "vdd", "m": "ib"})
+    b.device("devices/vsource.sym", 400, -200, {"name": "VIN", "value": vin}, {"p": "inp", "m": "GND"})
+    b.device("devices/vsource.sym", 400, -500, {"name": "VINN", "value": vinn}, {"p": "inn", "m": "GND"})
+    b.device("devices/capa.sym", 850, -250, {"name": "CL", "value": "{cl}", "m": "1"}, {"p": "out", "m": "GND"})
+    b.code(0, 0, "MODELS", MODELS, models=True)
+    b.code(300, 0, "NGSPICE", control.replace("{tb}", tb))
+    b.lines.append(f"T {{{title}}} 100 -700 0 0 0.4 0.4 {{}}")
+    if graph:
+        b.lines.append(_graph(1000, -700, 600, 300, {**graph, "rawfile": f"[fosslab_simdir]/{tb}.raw"}))
     return b.text()
+
+
+GAIN_GRAPH = {"y1": "-20", "y2": "70", "divy": "9", "subdivy": "1", "x1": "0", "x2": "10", "divx": "10",
+              "subdivx": "8", "logx": "1", "node": '"gain;out db20()"', "color": "4",
+              "dataset": "-1", "unitx": "1", "sim_type": "ac", "autoload": "1"}
+
+
+def tb_ol_schematic(paths, tb: str, dut: str) -> str:
+    """Open loop, no feedback at all: INN sits at VCM + offset, where the
+    follower had it, so OUT stays in its linear range (with vos = 0 it hits a rail)."""
+
+    return tb_open_loop_schematic(paths, tb, dut, OL_CONTROL,
+                                  "Open loop: INN = VCM + offset (from tb_opamp_offset), INP = VCM + AC",
+                                  graph=GAIN_GRAPH)
 
 
 # --- Verilog-A model: a view of cell opamp ---------------------------------------------
@@ -263,6 +352,52 @@ def tran_setup() -> Setup:
     )
 
 
+def _corners15() -> list[Corner]:
+    return ac_setup().corners
+
+
+def offset_setup() -> Setup:
+    return Setup(
+        variables={"vdd": "1.2", "vcm": "0.8", "ibias": "10u", "cl": "1p"},
+        outputs=[Output("vos", "Offset (input-referred)", -5, 5, 1e3, "mV")],
+        corners=_corners15(),
+        montecarlo=MonteCarlo(runs=100, variation="mismatch", seed=1, jobs=8),
+    )
+
+
+def ol_setup() -> Setup:
+    return Setup(
+        variables={"vdd": "1.2", "vcm": "0.8", "ibias": "10u", "cl": "1p", "vos": "0"},
+        outputs=[
+            Output("vout", "Output DC level", 0.6, 1.0, 1.0, "V"),
+            Output("a0", "DC gain", 55, None, 1.0, "dB"),
+            Output("ugf", "Unity-gain frequency", 15, None, 1e-6, "MHz"),
+            Output("pm", "Phase margin", 55, None, 1.0, "deg"),
+        ],
+        wave="vdb(out)", wave_logx=True,
+        corners=_corners15(),
+        montecarlo=MonteCarlo(runs=100, variation="mismatch", seed=1, jobs=8),
+    )
+
+
+PROJECT = "opamp_char"
+
+
+def char_project(lib: str = "opamp_tut"):
+    """Project opamp_char: the offset, then the open-loop gain with the input
+    corrected by that offset: corner by corner, and chip by chip in Monte Carlo."""
+
+    from ..project import Project, Step
+    return Project(PROJECT, "Op-amp characterisation: offset, then open-loop gain", (
+        "tb_opamp_ol has no feedback: its output only stays in the linear range if INN is "
+        "set to VCM plus the op-amp's own offset, which tb_opamp_offset measures first."), [
+        Step("offset", lib, "tb_opamp_offset", "", "corners"),
+        Step("gain", lib, "tb_opamp_ol", "", "corners", {"vos": "offset.vos"}),
+        Step("offset_mc", lib, "tb_opamp_offset", "", "montecarlo"),
+        Step("gain_mc", lib, "tb_opamp_ol", "", "montecarlo", {"vos": "offset_mc.vos"}),
+    ])
+
+
 def va_setup(lib: str = "opamp_tut") -> Setup:
     """Setup "model" of tb_opamp_ac: the same testbench, with the op-amp's Verilog-A view."""
 
@@ -309,6 +444,18 @@ def build(ws: Workspace, lib: str = "opamp_tut", with_layout: bool = True) -> li
         "opamp_tut/opamp/opamp.sym", f"{lib}/opamp/opamp.sym"))
     tran_setup().save(ws, lib, "tb_opamp_tran")
     done.append("testbenches tb_opamp_ac, tb_opamp_tran (with corners and Monte Carlo setups)")
+
+    d = cell("tb_opamp_offset")
+    (d / "tb_opamp_offset.sch").write_text(tb_offset_schematic(paths, "tb_opamp_offset", f"{lib}/opamp/opamp.sym"))
+    offset_setup().save(ws, lib, "tb_opamp_offset")
+    d = cell("tb_opamp_ol")
+    (d / "tb_opamp_ol.sch").write_text(tb_ol_schematic(paths, "tb_opamp_ol", f"{lib}/opamp/opamp.sym"))
+    ol_setup().save(ws, lib, "tb_opamp_ol")
+    if not ws.readonly:
+        char_project(lib).save(ws)
+    done.append("testbenches tb_opamp_offset, tb_opamp_ol and project opamp_char (offset -> gain)")
+    from . import opamp_char
+    done += opamp_char.build(ws, lib)
 
     (library.path / "opamp" / "opamp.va").write_text(va_source())
     va_setup(lib).save(ws, lib, "tb_opamp_ac", "model")

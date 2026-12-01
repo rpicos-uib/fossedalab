@@ -4,7 +4,7 @@ Tags: education, electronics, microelectronics, tutorial
 Requires at least: 5.8
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.1.0
+Stable tag: 0.2.0
 License: Apache-2.0
 
 The analog IC design flow with free tools and the IHP SG13G2 open PDK.
@@ -23,4 +23,5 @@ Shortcodes:
 * [fosslab_chapter slug="admin"] one chapter alone
 
 Settings > FOSSLab Tutorial: server name, install folder, course, contact.
-Chapters are HTML files in content/, listed in content/chapters.json.
+Chapters are HTML files in content/, listed in content/chapters.json;
+a chapter with "parent": "<slug>" is a part of that chapter (13.1, 13.2...).

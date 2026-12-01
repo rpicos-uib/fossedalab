@@ -109,6 +109,9 @@ class MainWindow:
         self.cell_menu = tk.Menu(mb, postcommand=lambda: self._fill_cell_menu(self.cell_menu))
         mb.add_cascade(label="Cell", menu=self.cell_menu)
 
+        self.project_menu = tk.Menu(mb, postcommand=self._fill_project_menu)
+        mb.add_cascade(label="Projects", menu=self.project_menu)
+
         t = tk.Menu(mb)
         mb.add_cascade(label="Tools", menu=t)
         t.add_command(label="xschem (schematics)", command=self._start_xschem)
@@ -631,6 +634,27 @@ class MainWindow:
         FlowWindow(self.root, self.ws, flow, lib.name, cell,
                    on_done=lambda res: self.refresh_cells(select=cell), **kwargs)
 
+    def _fill_project_menu(self) -> None:
+        from .. import project as pj
+
+        m = self.project_menu
+        m.delete(0, "end")
+        m.add_command(label="Projects window...", command=self.open_projects)
+        m.add_command(label="New project...", command=lambda: self.open_projects(new=True),
+                      state="disabled" if self.ws.readonly else "normal")
+        names = pj.Project.names(self.ws)
+        if names:
+            m.add_separator()
+        for n in names:
+            m.add_command(label=n, command=lambda n=n: self.open_projects(n))
+
+    def open_projects(self, name: str = "", new: bool = False) -> None:
+        from .project_window import ProjectWindow
+
+        w = ProjectWindow(self.root, self.ws, name)
+        if new:
+            w.new()
+
     def open_simenv(self) -> None:
         sel = self._need_cell()
         if not sel:
@@ -1034,6 +1058,23 @@ def run_simenv(ws: Workspace, lib: str, cell: str, setup: str = "") -> int:
     root.withdraw()
     w = SimEnvWindow(root, ws, lib, cell, setup)
     w.protocol("WM_DELETE_WINDOW", root.destroy)
+    root.mainloop()
+    return 0
+
+
+def run_project(ws: Workspace, name: str = "") -> int:
+    from .project_window import ProjectWindow
+
+    root = _root()
+    root.withdraw()
+    w = ProjectWindow(root, ws, name)
+
+    def close():
+        w.close()
+        if not w.winfo_exists():
+            root.destroy()
+
+    w.protocol("WM_DELETE_WINDOW", close)
     root.mainloop()
     return 0
 

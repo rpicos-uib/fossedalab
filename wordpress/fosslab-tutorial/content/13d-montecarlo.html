@@ -1,0 +1,38 @@
+<p>The corners say how the op-amp moves with the process and the temperature. Mismatch, the random differences between twin transistors, is a different question: what happens to each chip. Here the same three measurements are repeated over 100 chips, with each chip's gain and CMRR measured with that chip's own offset.</p>
+
+<div class="fl-step"><h4>1. Three Monte Carlo steps</h4>
+<p><em>Add step...</em> three times, with analysis <em>Monte Carlo</em>. Type the names, since the automatic ones are taken:</p>
+<table>
+<tr><th>Step name</th><th>Testbench</th><th>Setup</th><th>Analysis</th><th>Inputs</th></tr>
+<tr><td><code>offset_mc</code></td><td>work/tb_offset</td><td>full</td><td>Monte Carlo</td><td>-</td></tr>
+<tr><td><code>gain_mc</code></td><td>work/tb_ol</td><td>full</td><td>Monte Carlo</td><td><code>vos = offset_mc.vos</code></td></tr>
+<tr><td><code>cmrr_mc</code></td><td>work/tb_cmrr</td><td>(default)</td><td>Monte Carlo</td><td><code>vos = offset_mc.vos</code>, <code>a0 = gain_mc.a0</code></td></tr>
+</table>
+<p>For every input, <em>as</em>: <em>the same corner / Monte Carlo run</em>. Between two Monte Carlo steps that means <strong>run by run</strong>: run 37 of <code>cmrr_mc</code> gets the offset of run 37 of <code>offset_mc</code> and the gain of run 37 of <code>gain_mc</code>.</p>
+</div>
+
+<div class="fl-step"><h4>2. The same chips</h4>
+<p>Run by run only makes sense if run 37 is the same chip in the three testbenches. In ngspice it is when:</p>
+<ul>
+<li>the three use the same first seed, the same number of runs and the same variation (mismatch). The project sees to it: a Monte Carlo step that takes values run by run uses the settings of the step it takes them from, whatever its own setup says (the log says so when they differ);</li>
+<li>the three testbenches draw the same random devices in the same order. Here they do: each contains the op-amp, and nothing else from the PDK (the sources and the load capacitor are ideal). The project checks it in the netlists, and refuses to run, saying why, if two Monte Carlo steps cannot be the same chips.</li>
+</ul>
+</div>
+
+<div class="fl-step"><h4>3. Run</h4>
+<p><em>Run project</em>. The three corner steps are kept, the three Monte Carlo steps run (300 simulations).</p>
+<figure><img src="{{img}}/proj_my_results.png" alt="The finished project"><figcaption>Your <code>my_datasheet</code>: six steps. Selected: the DC gain of 100 chips, each measured at its own offset.</figcaption></figure>
+<table>
+<tr><th>Over 100 chips</th><th>Mean ± σ</th><th>Worst</th></tr>
+<tr><td>Offset</td><td>−0.13 ± 2.08 mV</td><td>5.62 mV</td></tr>
+<tr><td>DC gain</td><td>57.62 ± 0.03 dB</td><td>57.53 dB</td></tr>
+<tr><td>CMRR</td><td>64.2 ± 1.3 dB</td><td>60.9 dB</td></tr>
+</table>
+<figure><img src="{{img}}/full_cmrr_mc_hist.png" alt="CMRR over mismatch"><figcaption>CMRR over 100 chips: 64.2 ± 1.3 dB, worst 60.9 dB.</figcaption></figure>
+<p>Over the corners CMRR goes from 61.8 to 66.4 dB; over mismatch its σ is only 1.3 dB. In this op-amp the common-mode gain comes mostly from the circuit itself (the finite output resistance of the tail and the single-ended mirror), not from the random differences between twin transistors.</p>
+</div>
+
+<div class="fl-step"><h4>4. What you have built</h4>
+<p>Six steps, three testbenches, five links. Change anything (the op-amp, a testbench, a setup) and <em>Run project</em> redoes exactly what depends on it, in the right order, with the right values passed along. Your numbers are the same as those of steps <code>offset</code>, <code>gain</code>, <code>cmrr</code> and their Monte Carlo versions in <code>opamp_full</code>: the testbenches are the same.</p>
+<p><code>opamp_full</code> adds PSRR, noise, the input common-mode range, the output swing and the transient response: part 13.5 explains how they are measured. Each of them is one more step in your project if you want it: copy the testbench into <code>work</code> and add the step with the inputs of the plan.</p>
+</div>

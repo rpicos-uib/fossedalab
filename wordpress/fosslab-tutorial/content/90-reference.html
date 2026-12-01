@@ -2,6 +2,7 @@
 <p>Your workspace is <code>~/fosslab-&lt;course&gt;</code> for each course you are in (<em>File &gt; Course</em> switches), or <code>~/fosslab</code>:</p>
 <pre class="fl-nocopy"><code>~/fosslab-&lt;course&gt;/
   fosslab.lib                 library definitions
+  projects/&lt;name&gt;.project.json   projects: testbenches run in order (chapters 12, 13)
   libs/&lt;library&gt;/&lt;cell&gt;/      one folder per cell, one file per view
       &lt;cell&gt;.sch .sym .gds .va .v .spice .md
       &lt;cell&gt;_2pole.va ...         more views of the same kind (Copy view...)
@@ -11,6 +12,7 @@
       corners/ montecarlo/     Simulation Environment runs: one folder per run,
                                results.csv, histograms, bar charts
       montecarlo.&lt;name&gt;/ ...    the same, for a named setup
+  sim/projects/&lt;project&gt;/    a project's runs: one folder per step, results.csv
   verif/&lt;library&gt;/&lt;cell&gt;/    drc/  lvs/  pex/  with their reports and status
                                va/  compiled Verilog-A models (.osdi)
 </code></pre>
@@ -37,6 +39,9 @@
 <tr><td><code>fosslab views LIB TB [--setup NAME] [--set CELL=VIEW]</code></td><td>which view of each cell the testbench simulates: <code>schematic</code>, <code>extracted</code>, <code>veriloga</code>, <code>veriloga:NAME</code></td></tr>
 <tr><td><code>fosslab corners LIB TB [--setup NAME]</code></td><td>run its corners (saved setup), print the table</td></tr>
 <tr><td><code>fosslab mc LIB TB [--setup NAME] [-n 200] [--variation mismatch|process] [--seed 1]</code></td><td>run its Monte Carlo, print the statistics</td></tr>
+<tr><td><code>fosslab project [list]</code>, <code>show NAME</code></td><td>the workspace's projects; one project's steps, problems and last results</td></tr>
+<tr><td><code>fosslab project run NAME [STEP...] [--force]</code></td><td>run a project (only the steps that changed), or some steps and what they need</td></tr>
+<tr><td><code>fosslab project gui NAME</code></td><td>the Project window</td></tr>
 <tr><td><code>fosslab example opamp [--lib NAME]</code></td><td>the tutorial's reference library, generated in your workspace</td></tr>
 <tr><td><code>fosslab-course list</code>, <code>show ID</code></td><td>(teachers, on the server) your courses; one course's file</td></tr>
 <tr><td><code>sudo fosslab-course apply FILE</code></td><td>(teachers) make the server match a course: groups, accounts, workspaces, access, example library</td></tr>

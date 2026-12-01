@@ -50,7 +50,7 @@ def run(out: Path, live: bool = False, echo: Echo = print) -> int:
     xvfb = None
     if not live:
         n = _free_display()
-        xvfb = subprocess.Popen(["Xvfb", f":{n}", "-screen", "0", "1600x1000x24", "-nolisten", "tcp"],
+        xvfb = subprocess.Popen(["Xvfb", f":{n}", "-screen", "0", "1600x1200x24", "-nolisten", "tcp"],
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         time.sleep(2)
         env["DISPLAY"] = f":{n}"
@@ -89,6 +89,48 @@ QUOTED = [
     ("MC offset mean / sigma (mV)",
      lambda d: f"{d['mc']['vos']['mean'] * 1e3:.2f} / {d['mc']['vos']['std'] * 1e3:.2f}", "1.72 / 2.14"),
     ("MC yield (%)", lambda d: f"{d['mc_yield'] * 100:.1f}", "94.5"),
+    ("Open loop alone: MC yield (%)", lambda d: f"{d['ol_alone_yield'] * 100:.0f}", "5"),
+    ("Open loop alone: MC A0 mean / sigma (dB)",
+     lambda d: f"{d['ol_alone']['a0']['mean']:.1f} / {d['ol_alone']['a0']['std']:.1f}", "34.4 / 11.6"),
+    ("Project: follower offset at tt_27C (mV)",
+     lambda d: f"{d['project']['offset']['tt_27C']['vos'] * 1e3:.2f}", "-0.36"),
+    ("Project: gain at tt_27C, A0 / UGF / PM",
+     lambda d: (lambda t: f"{t['a0']:.2f} / {t['ugf'] / 1e6:.2f} / {t['pm']:.2f}")(d['project']['gain']['tt_27C']),
+     "57.62 / 16.17 / 60.38"),
+    ("Project: MC offset sigma (mV)", lambda d: f"{d['project']['offset_mc']['stats']['vos']['std'] * 1e3:.2f}",
+     "2.08"),
+    ("Project: MC A0 mean / sigma (dB)", lambda d: (lambda st: f"{st['mean']:.2f} / {st['std']:.3f}")(
+        d['project']['gain_mc']['stats']['a0']), "57.62 / 0.031"),
+    ("Project: MC yield (%)", lambda d: f"{d['project']['gain_mc']['yield'] * 100:.0f}", "100"),
+    ("Full: typical power (uW) / supply current (uA)", lambda d: (lambda t: f"{t['pdiss'] * 1e6:.1f} / "
+     f"{t['idd'] * 1e6:.1f}")(d['full']['offset']['tt_27C']), "90.8 / 75.7"),
+    ("Full: typical gain margin (dB)", lambda d: f"{-d['full']['gain']['tt_27C']['gm180']:.1f}", "13.4"),
+    ("Full: gain margin over corners (dB)", lambda d: (lambda s: f"{s['min']:.1f} .. {s['max']:.1f}")(
+        d['full']['gain']['stats']['gm180']), "12.4 .. 14.5"),
+    ("Full: UGF corners passing 15 MHz", lambda d: f"{d['full']['gain']['pass']['ugf']} of 15", "9 of 15"),
+    ("Full: typical CMRR / common-mode gain (dB)", lambda d: (lambda t: f"{t['cmrr']:.1f} / {t['acm']:.2f}")(
+        d['full']['cmrr']['tt_27C']), "64.0 / -6.35"),
+    ("Full: CMRR over corners (dB)", lambda d: (lambda s: f"{s['min']:.1f} .. {s['max']:.1f}")(
+        d['full']['cmrr']['stats']['cmrr']), "61.8 .. 66.4"),
+    ("Full: MC CMRR mean / sigma / min (dB)", lambda d: (lambda s: f"{s['mean']:.1f} / {s['std']:.1f} / {s['min']:.1f}")(
+        d['full']['cmrr_mc']['stats']['cmrr']), "64.2 / 1.3 / 60.9"),
+    ("Full: typical PSRR+ (dB)", lambda d: f"{d['full']['psrr']['tt_27C']['psrr']:.1f}", "61.6"),
+    ("Full: MC PSRR mean / sigma (dB)", lambda d: (lambda s: f"{s['mean']:.1f} / {s['std']:.1f}")(
+        d['full']['psrr_mc']['stats']['psrr']), "61.6 / 1.0"),
+    ("Full: DC gain over corners (dB)", lambda d: (lambda s: f"{s['min']:.1f} .. {s['max']:.1f}")(
+        d['full']['gain']['stats']['a0']), "55.5 .. 59.4"),
+    ("Full: typical noise at 1 kHz / 1 MHz (nV/rtHz)", lambda d: (lambda t: f"{t['vn1k'] * 1e9:.0f} / "
+     f"{t['vn1m'] * 1e9:.1f}")(d['full']['noise']['tt_27C']), "346 / 25.3"),
+    ("Full: typical input range (V)", lambda d: (lambda t: f"{t['vin_lo']:.2f} .. {t['vin_hi']:.2f}")(
+        d['full']['range']['tt_27C']), "0.32 .. 0.96"),
+    ("Full: input range, worst corners (V)", lambda d: f"{d['full']['range']['stats']['vin_lo']['max']:.2f} .. "
+     f"{d['full']['range']['stats']['vin_hi']['min']:.2f}", "0.40 .. 0.90"),
+    ("Full: typical output swing (V)", lambda d: (lambda t: f"{t['vout_lo']:.2f} .. {t['vout_hi']:.2f}")(
+        d['full']['swing']['tt_27C']), "0.19 .. 1.01"),
+    ("Full: output swing, worst corners (V)", lambda d: f"{d['full']['swing']['stats']['vout_lo']['max']:.2f} .. "
+     f"{d['full']['swing']['stats']['vout_hi']['min']:.2f}", "0.25 .. 0.98"),
+    ("Guide (13.1-13.4): same numbers as opamp_full", lambda d: "yes" if d.get("guide_same_as_full") else "NO",
+     "yes"),
     ("Model MC offset mean / sigma (mV)",
      lambda d: f"{d['va_mc']['vos']['mean'] * 1e3:.2f} / {d['va_mc']['vos']['std'] * 1e3:.2f}", "1.58 / 2.04"),
 ]

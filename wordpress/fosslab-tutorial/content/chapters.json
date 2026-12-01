@@ -72,6 +72,60 @@
     "minutes": 90
   },
   {
+    "slug": "projects",
+    "title": "Projects: simulations that feed each other",
+    "file": "12-projects.html",
+    "minutes": 40
+  },
+  {
+    "slug": "characterisation",
+    "title": "A full characterisation: the op-amp's datasheet",
+    "file": "13-characterisation.html",
+    "minutes": 10
+  },
+  {
+    "slug": "char-first-step",
+    "title": "Step by step: a project and its first step",
+    "file": "13a-first-step.html",
+    "minutes": 20,
+    "parent": "characterisation"
+  },
+  {
+    "slug": "char-linking",
+    "title": "Step by step: linking two steps",
+    "file": "13b-linking.html",
+    "minutes": 20,
+    "parent": "characterisation"
+  },
+  {
+    "slug": "char-cmrr",
+    "title": "Step by step: a testbench of your own, with two inputs",
+    "file": "13c-cmrr.html",
+    "minutes": 30,
+    "parent": "characterisation"
+  },
+  {
+    "slug": "char-montecarlo",
+    "title": "Step by step: chip by chip in Monte Carlo",
+    "file": "13d-montecarlo.html",
+    "minutes": 15,
+    "parent": "characterisation"
+  },
+  {
+    "slug": "char-measurements",
+    "title": "How the other measurements work",
+    "file": "13e-measurements.html",
+    "minutes": 25,
+    "parent": "characterisation"
+  },
+  {
+    "slug": "char-datasheet",
+    "title": "The datasheet",
+    "file": "13f-datasheet.html",
+    "minutes": 20,
+    "parent": "characterisation"
+  },
+  {
     "slug": "reference",
     "title": "Reference: menus and commands",
     "file": "90-reference.html",

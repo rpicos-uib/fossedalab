@@ -10,6 +10,12 @@ Scientific Linux 7 server and a WordPress plugin with the tutorial.
 **Tutorial:** https://memristors.uib.es/index.php/education/fosslab/ (an op-amp in IHP SG13G2 from schematic to
 post-layout simulation, corners and Monte Carlo, with FOSSLab).
 
+**Projects** chain simulations: each step is a testbench, one of its setups and
+an analysis (nominal, corners, Monte Carlo), and its design variables can take
+earlier steps' outputs (corner by corner, Monte Carlo run by run on the same
+chips, or statistics). Steps run in dependency order and only when something
+changed (`projects/<name>.project.json`; menu *Projects*, `fosslab project`).
+
 ```
 fosslab/
   runtime/fosslab-run      host wrapper: runs any tool inside the IIC-OSIC-TOOLS image
@@ -29,10 +35,11 @@ fosslab/
     simenv.py              Simulation Environment: design variables, views,
                            outputs with specs, corners, Monte Carlo; saved in
                            <tb>.simenv.json (named setups: <tb>.<name>.simenv.json)
+    project.py             projects: steps in order, outputs of some as inputs of others
     examples/              the tutorial's op-amp: generator (opamp.py), layout script
                            with IHP PCells (opamp_layout.py), Verilog-A models
-    gui/                   Library Manager, Simulation Environment, hierarchy browser,
-                           flow window, roster
+    gui/                   Library Manager, Simulation Environment, Projects, hierarchy
+                           browser, flow window, roster
     integrations/          FOSSLab menu for xschem (Tcl), KLayout cell selection
     selftest.py            every tool and the whole flow on a real IHP inverter
   share/klayout/pymacros/  FOSSLab menu for KLayout
@@ -227,7 +234,12 @@ tests/run_all.sh                  # everything, on private Xvfb displays
 `fosslab example opamp` writes the reference library `opamp_tut`: a two-stage
 Miller op-amp in IHP SG13G2 (A0 57.6 dB, UGF 16.2 MHz, PM 60.4 deg, 91 uW),
 its DRC/LVS-clean layout drawn from IHP PCells, testbenches with their
-Simulation Environment setups (15 corners, Monte Carlo), and a Verilog-A
+Simulation Environment setups (15 corners, Monte Carlo), the project
+`opamp_char` (offset in a follower, then the open-loop gain with the input
+corrected by that offset, corner by corner and chip by chip), the project
+`opamp_full` (the whole datasheet in twelve steps: power, gain and phase/gain
+margins, CMRR, PSRR, noise, input common-mode range, output swing, slew rate,
+over corners and mismatch; `examples/opamp_char.py`), and a Verilog-A
 view of the op-amp with the setup `model` of `tb_opamp_ac` that simulates it
 instead of the transistors (`--solution` adds the exercise's two-pole view
 `opamp_2pole.va` and its setup `model_2pole`).
@@ -252,7 +264,8 @@ its zip: `bash tests/server_shots.sh [--live]` from the clone.
   passes: 8 tools, the full flow on a real IHP inverter (schematic, symbol,
   testbench, simulation, DRC, LVS, PEX, post-layout simulation), the xschem
   and KLayout menus, the Tk windows and the supervisor, and the op-amp
-  example (DRC, LVS, corners, Monte Carlo, Verilog-A model and its Monte Carlo).
+  example (DRC, LVS, corners, Monte Carlo, Verilog-A model and its Monte Carlo,
+  project opamp_char: chaining, same chips, re-runs only of what changed).
 - On a Scientific Linux 7.9 container (bash 4.2, yum): install steps 10, 20, 40, 50
   and `add_students.sh` (SL7 and EPEL 7 repositories repointed to their
   archives; Apptainer 1.3.2 + apptainer-suid, X2Go, XFCE installed; ACLs give

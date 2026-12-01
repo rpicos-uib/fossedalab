@@ -89,6 +89,16 @@ class Output:
     def show(self, raw: float | None) -> float | None:
         return None if raw is None else raw * self.scale
 
+    def shown_stats(self, st: dict[str, float]) -> dict[str, float]:
+        """Statistics (RunSet.stats) in the shown units: with a negative scale
+        the smallest raw value is the largest shown one."""
+
+        if not st:
+            return {}
+        lo, hi = sorted((st["min"] * self.scale, st["max"] * self.scale))
+        return {"n": st["n"], "mean": st["mean"] * self.scale, "std": abs(st["std"] * self.scale),
+                "min": lo, "max": hi}
+
     def passes(self, raw: float | None) -> bool | None:
         if raw is None:
             return None
@@ -131,6 +141,7 @@ class Setup:
     # e.g. "vdb(out)" after an ac analysis. Empty: none.
     wave: str = ""
     wave_logx: bool = False
+    wave_logy: bool = False      # e.g. a noise spectrum
     # which view of each cell to simulate: {"lib/cell": {"view": ..., "params": {...}}}
     views: dict[str, dict] = field(default_factory=dict)
     name: str = ""               # "" = the default setup (not saved in the file)
@@ -163,6 +174,7 @@ class Setup:
             schematic=d.get("schematic", ""),
             wave=d.get("wave", ""),
             wave_logx=bool(d.get("wave_logx", False)),
+            wave_logy=bool(d.get("wave_logy", False)),
             views={k: views.Binding.from_json(v).to_json() for k, v in d.get("views", {}).items()},
             name=name,
         )
@@ -294,10 +306,14 @@ def add_measurements(text: str, outputs: list[Output], wave: str = "") -> str:
 
 def job_netlist(base: str, corner: Corner, variables: dict[str, str],
                 seed: int | None = None, variation: str | None = None,
-                outputs: list[Output] | None = None, wave: str = "") -> str:
+                outputs: list[Output] | None = None, wave: str = "",
+                extra: dict[str, str] | None = None) -> str:
+    """``extra``: values given by a project (they win over the corner's)."""
+
     text = add_measurements(base, outputs or [], wave)
     vars_ = dict(variables)
     vars_.update(corner.vars)
+    vars_.update(extra or {})
     for name, value in vars_.items():
         text = set_param(text, name, value)
     mos, cap, res = corner.mos, corner.cap, corner.res
@@ -428,6 +444,25 @@ class RunSet:
                    "yield": self.yield_(),
                    "stats": {o.name: self.stats(o.name) for o in self.outputs}}
         (d / "summary.json").write_text(json.dumps(summary, indent=2))
+        (d / "results.json").write_text(json.dumps(
+            [{"name": r.name, "ok": r.ok, "error": r.error, "seed": r.seed, "values": r.values}
+             for r in self.results], indent=1))
+
+    @classmethod
+    def load(cls, run_dir: Path, outputs: list[Output]) -> "RunSet | None":
+        """A run saved earlier (None if there is none)."""
+
+        d = Path(run_dir)
+        try:
+            summary = json.loads((d / "summary.json").read_text())
+            rows = json.loads((d / "results.json").read_text())
+        except (OSError, ValueError):
+            return None
+        results = [JobResult(r["name"], {k: float(v) for k, v in r.get("values", {}).items()},
+                             bool(r.get("ok")), r.get("error", ""), r.get("seed"),
+                             read_wave(d / r["name"] / WAVE_FILE)) for r in rows]
+        return cls(summary.get("kind", ""), summary.get("lib", ""), summary.get("cell", ""), str(d),
+                   outputs, results, summary.get("time", 0.0), summary.get("variation", ""))
 
 
 def base_netlist(ws: Workspace, lib: str, cell: str, setup: Setup, out_dir: Path,
@@ -443,7 +478,8 @@ def base_netlist(ws: Workspace, lib: str, cell: str, setup: Setup, out_dir: Path
         text = views.apply(ws, add_missing_variables(text, setup.variables), b, out_dir, echo)
         net.write_text(text)
     # graphs and interactive commands make no sense in batch runs
-    text = re.sub(r"^\s*(plot|setplot|gnuplot|wrdata\s+/dev)\b.*$", r"* (removed by FOSSLab) \g<0>",
+    # (setplot NAME only selects a plot: it stays; a bare setplot is a menu)
+    text = re.sub(r"^\s*(plot\b.*|setplot\s*|gnuplot\b.*|wrdata\s+/dev.*)$", r"* (removed by FOSSLab) \g<0>",
                   text, flags=re.M | re.I)
     return text
 
@@ -456,68 +492,125 @@ def _run_dir(ws: Workspace, lib: str, cell: str, kind: str, name: str = "") -> P
     return d
 
 
+@dataclass
+class Plan:
+    """The jobs of one run, netlisted and ready for ngspice (see ``prepare``)."""
+
+    kind: str                      # corners | montecarlo | nominal
+    lib: str
+    cell: str
+    setup: Setup
+    jobs: list[tuple[str, str, int | None]]     # (name, netlist, seed)
+    skipped: dict[str, str] = field(default_factory=dict)   # job -> why it cannot run
+    inputs: dict[str, dict[str, str]] = field(default_factory=dict)  # job -> values given to it
+    variation: str = ""
+    base: str = ""                 # the testbench's netlist, before the jobs' changes
+
+    def names(self) -> list[str]:
+        return [n for n, _, _ in self.jobs]
+
+
+# What a project gives each job: job name -> {variable: value}, or a string
+# saying why the job cannot run (e.g. the step it depends on failed there).
+Inputs = Callable[[str], "dict[str, str] | str"]
+
+
+def job_names(setup: Setup, kind: str) -> list[str]:
+    if kind == "corners":
+        return [c.name for c in setup.corners if c.enabled]
+    if kind == "montecarlo":
+        return [f"run{i + 1:04d}" for i in range(setup.montecarlo.runs)]
+    return ["nominal"]
+
+
+def prepare(ws: Workspace, lib: str, cell: str, setup: Setup, kind: str, netlist_dir: Path,
+            echo: Echo | None = None, inputs: Inputs | None = None,
+            corner: Corner | None = None) -> Plan:
+    """Netlist the testbench (in ``netlist_dir``) and write every job's netlist."""
+
+    if kind not in ("corners", "montecarlo", "nominal"):
+        raise flows.FlowError(f"unknown analysis '{kind}' (use nominal, corners or montecarlo)")
+    base = base_netlist(ws, lib, cell, setup, netlist_dir, echo)
+    plan = Plan(kind, lib, cell, setup, [], base=base)
+    mc = setup.montecarlo
+    if kind == "corners":
+        todo = [(c.name, c, None) for c in setup.corners if c.enabled]
+        if not todo:
+            raise flows.FlowError("no corner is enabled")
+    elif kind == "montecarlo":
+        if mc.variation not in VARIATIONS:
+            raise flows.FlowError(f"unknown variation '{mc.variation}' (use {', '.join(VARIATIONS)})")
+        plan.variation = mc.variation
+        todo = [(f"run{i + 1:04d}", corner or Corner("nominal"), mc.seed + i) for i in range(mc.runs)]
+    else:
+        todo = [("nominal", Corner("nominal"), None)]
+    for name, c, seed in todo:
+        extra: dict[str, str] = {}
+        if inputs:
+            got = inputs(name)
+            if isinstance(got, str):
+                plan.skipped[name] = got
+                plan.jobs.append((name, "", seed))
+                continue
+            extra = got
+            plan.inputs[name] = dict(extra)
+        plan.jobs.append((name, job_netlist(base, c, setup.variables, seed=seed,
+                                             variation=plan.variation or None, outputs=setup.outputs,
+                                             wave=setup.wave, extra=extra), seed))
+    return plan
+
+
+def execute(plan: Plan, run_dir: Path, echo: Echo | None = None,
+            progress: Callable[[int, int], None] | None = None, jobs: int | None = None) -> RunSet:
+    """Run a prepared plan's jobs with ngspice; results, charts and summary in ``run_dir``."""
+
+    echo = echo or (lambda s: print(s, flush=True))
+    setup = plan.setup
+    todo = [j for j in plan.jobs if j[0] not in plan.skipped]
+    what = {"corners": f"{len(plan.jobs)} corners",
+            "montecarlo": f"{len(plan.jobs)} Monte Carlo samples ({plan.variation})"
+                          + (f", seeds {plan.jobs[0][2]}..{plan.jobs[-1][2]}" if plan.jobs else ""),
+            "nominal": "the nominal run"}[plan.kind]
+    echo(f"running {what}" + (f" ({len(plan.skipped)} without inputs)" if plan.skipped else ""))
+    done = _parallel(run_dir, todo, 1 if plan.kind == "nominal" else (jobs or setup.montecarlo.jobs),
+                     echo, progress)
+    by_name = {r.name: r for r in done}
+    results = [by_name.get(n) or JobResult(n, {}, False, plan.skipped.get(n, "not run"), s)
+               for n, _, s in plan.jobs]
+    rs = RunSet(plan.kind, plan.lib, plan.cell, str(run_dir), setup.outputs, results,
+                variation=plan.variation)
+    rs.save()
+    for o in setup.outputs:
+        if plan.kind == "corners":
+            bar_chart(rs, o, run_dir / f"bars_{o.name}.png")
+        elif plan.kind == "montecarlo":
+            histogram(rs, o, run_dir / f"hist_{o.name}.png")
+    if setup.wave:
+        wave_plot(rs, setup, run_dir / "waves.png")
+    return rs
+
+
 def run_corners(ws: Workspace, lib: str, cell: str, setup: Setup | None = None,
                 echo: Echo | None = None, progress: Callable[[int, int], None] | None = None,
                 jobs: int | None = None) -> RunSet:
     setup = setup or Setup.load(ws, lib, cell)
-    echo = echo or (lambda s: print(s, flush=True))
     d = _run_dir(ws, lib, cell, "corners", setup.name)
-    base = base_netlist(ws, lib, cell, setup, d, echo)
-    corners = [c for c in setup.corners if c.enabled]
-    if not corners:
-        raise flows.FlowError("no corner is enabled")
-    echo(f"running {len(corners)} corners")
-    results = _parallel(d, [(c.name, job_netlist(base, c, setup.variables, outputs=setup.outputs,
-                                                  wave=setup.wave), None) for c in corners],
-                        jobs or setup.montecarlo.jobs, echo, progress)
-    rs = RunSet("corners", lib, cell, str(d), setup.outputs, results)
-    rs.save()
-    for o in setup.outputs:
-        bar_chart(rs, o, d / f"bars_{o.name}.png")
-    if setup.wave:
-        wave_plot(rs, setup, d / "waves.png")
-    return rs
+    return execute(prepare(ws, lib, cell, setup, "corners", d, echo), d, echo, progress, jobs)
 
 
 def run_montecarlo(ws: Workspace, lib: str, cell: str, setup: Setup | None = None,
                    echo: Echo | None = None, progress: Callable[[int, int], None] | None = None,
                    corner: Corner | None = None) -> RunSet:
     setup = setup or Setup.load(ws, lib, cell)
-    echo = echo or (lambda s: print(s, flush=True))
-    mc = setup.montecarlo
-    if mc.variation not in VARIATIONS:
-        raise flows.FlowError(f"unknown variation '{mc.variation}' (use {', '.join(VARIATIONS)})")
     d = _run_dir(ws, lib, cell, "montecarlo", setup.name)
-    base = base_netlist(ws, lib, cell, setup, d, echo)
-    corner = corner or Corner("nominal")
-    echo(f"running {mc.runs} Monte Carlo samples ({mc.variation}), seeds {mc.seed}..{mc.seed + mc.runs - 1}")
-    jobs = [(f"run{i + 1:04d}", job_netlist(base, corner, setup.variables, seed=mc.seed + i,
-                                            variation=mc.variation, outputs=setup.outputs,
-                                            wave=setup.wave), mc.seed + i)
-            for i in range(mc.runs)]
-    results = _parallel(d, jobs, mc.jobs, echo, progress)
-    rs = RunSet("montecarlo", lib, cell, str(d), setup.outputs, results, variation=mc.variation)
-    rs.save()
-    for o in setup.outputs:
-        histogram(rs, o, d / f"hist_{o.name}.png")
-    if setup.wave:
-        wave_plot(rs, setup, d / "waves.png")
-    return rs
+    return execute(prepare(ws, lib, cell, setup, "montecarlo", d, echo, corner=corner), d, echo, progress)
 
 
 def run_nominal(ws: Workspace, lib: str, cell: str, setup: Setup | None = None,
                 echo: Echo | None = None) -> RunSet:
     setup = setup or Setup.load(ws, lib, cell)
     d = _run_dir(ws, lib, cell, "nominal", setup.name)
-    base = base_netlist(ws, lib, cell, setup, d, echo)
-    res = _parallel(d, [("nominal", job_netlist(base, Corner("nominal"), setup.variables,
-                                                outputs=setup.outputs, wave=setup.wave), None)],
-                    1, echo or (lambda s: None), None)
-    rs = RunSet("nominal", lib, cell, str(d), setup.outputs, res)
-    rs.save()
-    if setup.wave:
-        wave_plot(rs, setup, d / "waves.png")
-    return rs
+    return execute(prepare(ws, lib, cell, setup, "nominal", d, echo), d, echo or (lambda s: None))
 
 
 def _parallel(work: Path, jobs: list[tuple[str, str, int | None]], n: int, echo: Echo,
@@ -543,7 +636,7 @@ def histogram(rs: RunSet, out: Output, path: Path, bins: int = 25) -> Path | Non
         return None
     plt = _plt()
     st = rs.stats(out.name)
-    mean, std = st["mean"] * out.scale, st["std"] * out.scale
+    mean, std = st["mean"] * out.scale, abs(st["std"] * out.scale)
     fig, ax = plt.subplots(figsize=(6.4, 3.6), dpi=110)
     lo, hi = min(xs), max(xs)
     span = max(hi - lo, abs(mean) * 1e-3, 1e-12)
@@ -621,6 +714,8 @@ def wave_plot(rs: RunSet, setup: Setup, path: Path) -> Path | None:
         xs, ys = r.wave
         ax.plot(xs, ys, linewidth=0.6 if many else 1.2, alpha=0.35 if many else 1.0,
                 color="#3a6ea5" if many else None, label=None if many else r.name)
+    if setup.wave_logy and all(y > 0 for r in runs for y in r.wave[1]):
+        ax.set_yscale("log")
     if setup.wave_logx:
         ax.set_xscale("log")
     ax.set_title(f"{setup.wave}: {len(runs)} runs", fontsize=10)

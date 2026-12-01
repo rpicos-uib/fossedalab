@@ -20,7 +20,14 @@
 }
 .fosslab-toc { position: sticky; top: 1rem; align-self: start; font-size: .92rem; }
 @media (max-width: 860px) { .fosslab-toc { position: static; } }
-.fosslab-toc ol { margin: 0; padding-left: 1.3rem; }
+.fosslab-toc ol { margin: 0; padding-left: 0; list-style: none; }
+.fosslab-toc .fosslab-num { color: var(--fl-muted); display: inline-block; min-width: 1.6em; }
+.fosslab-toc ol.fosslab-parts { padding-left: 1.6em; font-size: .95em; margin: .2rem 0 .4rem; }
+.fosslab-toc ol.fosslab-parts .fosslab-num { min-width: 2.4em; }
+.fosslab-parts-list { border: 1px solid var(--fl-line); border-radius: 8px; padding: .4rem 1.2rem .8rem; margin-top: 2rem; }
+.fosslab-parts-list ol { list-style: none; padding-left: 0; }
+.fosslab-parts-list li { margin: .3rem 0; }
+.fosslab-min { color: var(--fl-muted); font-size: .85em; }
 .fosslab-toc li { margin: .25rem 0; }
 .fosslab-toc li.current > a { font-weight: 700; color: var(--fl-accent); }
 .fosslab-badge {
