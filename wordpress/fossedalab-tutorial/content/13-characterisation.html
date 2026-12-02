@@ -1,0 +1,29 @@
+<p>Chapter 12 chained two testbenches. A real characterisation chains many more: the op-amp's datasheet has a dozen specifications, each measured in its own testbench, and several need numbers from the others. This chapter builds that datasheet with a project, in two ways:</p>
+<ul>
+<li><strong>Step by step (parts 13.1 to 13.4).</strong> You build a smaller version of it yourself, from an empty project: the offset, the open-loop gain with the offset as its input, a new testbench for CMRR that takes two inputs, and the same three chip by chip in Monte Carlo.</li>
+<li><strong>The finished project (parts 13.5 and 13.6).</strong> <code>opamp_full</code>, in the tutorial library, measures everything: power, gain, phase and gain margins, CMRR, PSRR, noise, input common-mode range, output swing, slew rate and settling. Part 13.5 explains the testbenches you did not build; part 13.6 is the datasheet.</li>
+</ul>
+
+<h3>What you need</h3>
+<ul>
+<li>Chapter 12: what a project, a step and an input are.</li>
+<li>The tutorial library <code>opamp_tut</code> with the cells <code>tb_opamp_cmrr</code>, <code>tb_opamp_psrr</code>, <code>tb_opamp_noise</code>, <code>tb_opamp_icmr</code>, <code>tb_opamp_swing</code> and the project <code>opamp_full</code>. If your copy is older, run <code>fossedalab example opamp</code> again (it refreshes the tutorial library only).</li>
+<li>A library of your own to work in: <code>work</code>, which every workspace has.</li>
+</ul>
+
+<h3>The plan</h3>
+<p>Every testbench measures one thing; the arrows are the inputs, the values one step gives another:</p>
+<pre class="fl-nocopy"><code>offset  (offset, power, supply current)
+  |-- gain   (A0, UGF, phase and gain margins)       &lt;- vos
+  |     |-- cmrr   (common-mode gain, CMRR)          &lt;- vos, a0
+  |     |-- psrr   (supply gain, PSRR)               &lt;- vos, a0
+  |     '-- range  (input common-mode range)         &lt;- a0, ugf
+  |-- noise  (input noise at 1 kHz and 1 MHz)        &lt;- vos
+  '-- swing  (output swing)                          &lt;- vos
+tran    (slew rate, settling)
+offset_mc -&gt; gain_mc -&gt; cmrr_mc, psrr_mc            the same, chip by chip</code></pre>
+<p>Why the offset is at the root: every open-loop testbench needs it to sit at the op-amp's own operating point (chapter 12). Why gain comes second: CMRR and PSRR are ratios to the differential gain, and the input range is judged against it. In parts 13.1 to 13.4 you build the steps <code>offset</code>, <code>gain</code>, <code>cmrr</code> and their Monte Carlo versions.</p>
+
+<h3>The finished project, in one click</h3>
+<p>To see the goal first: <em>Projects &gt; opamp_full</em>, <em>Run project</em>. It is 510 ngspice runs (one of them, the input range, does 121 AC analyses in a loop): from a few seconds to a minute, depending on the machine and how busy it is.</p>
+<figure><img src="{{img}}/proj_full_results.png" alt="Project opamp_full"><figcaption>Project <code>opamp_full</code>: twelve steps and all their results in one table. Selected: the CMRR over 100 chips.</figcaption></figure>

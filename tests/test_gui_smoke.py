@@ -12,11 +12,11 @@ import time
 import tkinter as tk
 from pathlib import Path
 
-from fosslab.gui.app import MainWindow
-from fosslab.gui.flow_window import FlowWindow
-from fosslab.gui.hierarchy_window import HierarchyWindow
-from fosslab.gui.supervisor import RosterWindow, scan_student
-from fosslab.workspace import Workspace
+from fossedalab.gui.app import MainWindow
+from fossedalab.gui.flow_window import FlowWindow
+from fossedalab.gui.hierarchy_window import HierarchyWindow
+from fossedalab.gui.supervisor import RosterWindow, scan_student
+from fossedalab.workspace import Workspace
 
 demo = Path(sys.argv[1])
 shots = Path(sys.argv[2])
@@ -25,10 +25,10 @@ shots.mkdir(parents=True, exist_ok=True)
 # A fake student "alice" whose workspace is the demo one.
 alice_home = shots / "alice_home"
 alice_home.mkdir(exist_ok=True)
-link = alice_home / "fosslab"
+link = alice_home / "fossedalab"
 if not link.exists():
     link.symlink_to(demo)
-os.environ["FOSSLAB_ROSTER"] = f"alice:{alice_home};bob:{shots / 'bob_home'}"
+os.environ["FOSSEDALAB_ROSTER"] = f"alice:{alice_home};bob:{shots / 'bob_home'}"
 
 failures = []
 

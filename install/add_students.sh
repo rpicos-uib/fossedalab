@@ -1,17 +1,17 @@
 #!/bin/bash
 # Add students to the course (creating their accounts if needed) and give
-# the teachers read access to their FOSSLab workspace.
+# the teachers read access to their FOSSEDAlab workspace.
 #
 #   add_students.sh students.csv          one student per line: user[,Full Name[,password]]
 #   add_students.sh alice bob carol       existing accounts or new ones
 #   add_students.sh --acl-only alice      only (re)apply the access rights
 #
 # New accounts get the password from the CSV, or a random one; random
-# passwords are written to /root/fosslab_passwords.txt (root only) and must
+# passwords are written to /root/fossedalab_passwords.txt (root only) and must
 # be changed at the first login.
 #
 # Access model: the teachers' group gets traverse (x) on the student's home
-# and $FOSSLAB_ACL_MODE (rX = read) on ~/fosslab, inherited by new files
+# and $FOSSEDALAB_ACL_MODE (rX = read) on ~/fossedalab, inherited by new files
 # (default ACLs). Nothing else in the home is readable to them.
 
 . "$(dirname "$0")/lib.sh"
@@ -22,7 +22,7 @@ ACL_ONLY=no
 if [ "${1:-}" = "--acl-only" ]; then ACL_ONLY=yes; shift; fi
 [ $# -ge 1 ] || { sed -n '2,16p' "$0"; exit 2; }
 
-PWFILE=/root/fosslab_passwords.txt
+PWFILE=/root/fossedalab_passwords.txt
 
 valid_user() {
     # a Unix user name: lowercase letters, digits, _ and -, starting with a letter or _
@@ -38,7 +38,7 @@ setup_one() {
     if ! id "$user" >/dev/null 2>&1; then
         [ "$ACL_ONLY" = yes ] && { warn "$user does not exist"; return; }
         info "creating account $user"
-        useradd -m -c "${name:-FOSSLab student}" -G "$FOSSLAB_STUDENT_GROUP" "$user" || { warn "useradd $user failed"; return; }
+        useradd -m -c "${name:-FOSSEDAlab student}" -G "$FOSSEDALAB_STUDENT_GROUP" "$user" || { warn "useradd $user failed"; return; }
         if [ -z "$pass" ]; then
             pass=$(tr -dc 'A-HJ-NP-Za-km-z2-9' < /dev/urandom | head -c 10)
             umask 077
@@ -47,21 +47,21 @@ setup_one() {
         echo "$user:$pass" | chpasswd
         chage -d 0 "$user"            # change the password at first login
     else
-        id -nG "$user" | tr ' ' '\n' | grep -qx "$FOSSLAB_STUDENT_GROUP" \
-            || usermod -aG "$FOSSLAB_STUDENT_GROUP" "$user"
+        id -nG "$user" | tr ' ' '\n' | grep -qx "$FOSSEDALAB_STUDENT_GROUP" \
+            || usermod -aG "$FOSSEDALAB_STUDENT_GROUP" "$user"
     fi
 
     local home ws
     home=$(getent passwd "$user" | cut -d: -f6)
-    ws=$home/$FOSSLAB_WS_NAME
+    ws=$home/$FOSSEDALAB_WS_NAME
     [ -d "$home" ] || { warn "$user has no home directory"; return; }
     if [ ! -d "$ws" ]; then
         install -d -o "$user" -g "$(id -gn "$user")" -m 750 "$ws"
     fi
-    setfacl -m "g:$FOSSLAB_STAFF_GROUP:x" "$home"
-    setfacl -R -m "g:$FOSSLAB_STAFF_GROUP:$FOSSLAB_ACL_MODE" "$ws"
-    find "$ws" -type d -exec setfacl -d -m "g:$FOSSLAB_STAFF_GROUP:$FOSSLAB_ACL_MODE" {} +
-    info "$user: workspace $ws, teachers have '$FOSSLAB_ACL_MODE'"
+    setfacl -m "g:$FOSSEDALAB_STAFF_GROUP:x" "$home"
+    setfacl -R -m "g:$FOSSEDALAB_STAFF_GROUP:$FOSSEDALAB_ACL_MODE" "$ws"
+    find "$ws" -type d -exec setfacl -d -m "g:$FOSSEDALAB_STAFF_GROUP:$FOSSEDALAB_ACL_MODE" {} +
+    info "$user: workspace $ws, teachers have '$FOSSEDALAB_ACL_MODE'"
 }
 
 # Something that looks like a file but is not there: stop, never create

@@ -1,0 +1,76 @@
+<p>FOSSEDAlab runs every program inside one container image (IIC-OSIC-TOOLS, with the IHP SG13G2 PDK) through Apptainer, as the user who starts it. Students log into one server; each has a workspace in their home; teachers read every workspace from one window.</p>
+
+<h3>Install on the server (Scientific Linux 7, also EL8/9/10)</h3>
+<ol>
+<li>Copy the <code>fossedalab</code> folder to the server and edit <code>install/fossedalab.conf</code>: teachers' user names, groups, image version, tutorial URL.</li>
+<li>Run, as root:
+<pre><code>$ sudo ./install/install.sh</code></pre>
+It goes through six steps (each can be run again on its own, e.g. <code>install.sh 40 50</code>):
+<table>
+<tr><th>Step</th><th>Does</th></tr>
+<tr><td>10</td><td>host packages: points SL7's and EPEL 7's repositories to their archives (both are end-of-life), installs Apptainer, ACL tools, X11 forwarding, fonts, and X2Go with XFCE</td></tr>
+<tr><td>20</td><td>lets normal users run Apptainer (setuid helper, or user namespaces)</td></tr>
+<tr><td>30</td><td>the image: builds <code>iic-osic-tools_&lt;tag&gt;.sif</code> from Docker Hub (about an hour, ~45 GB free during the build, ~15 GB after), or downloads one built elsewhere with <code>install/build_sif.sh</code></td></tr>
+<tr><td>40</td><td>FOSSEDAlab into <code>{{prefix}}</code>, <code>/etc/fossedalab.conf</code>, the PATH, desktop menu entries</td></tr>
+<tr><td>50</td><td>groups <code>fossedalab</code> (students) and <code>fossedalab-staff</code> (teachers)</td></tr>
+<tr><td>60</td><td>the self-test as a teacher: every tool and the full IHP flow</td></tr>
+</table></li>
+<li>Add the students, from a CSV file (<code>user,Full Name[,password]</code>) or by name:
+<pre><code>$ sudo ./install/add_students.sh students.csv</code></pre>
+New accounts without a password get a random one (in <code>/root/fossedalab_passwords.txt</code>), to be changed at the first login.</li>
+</ol>
+
+<h3>Updating a server installed as FOSSLab</h3>
+<p>FOSSEDAlab was called FOSSLab until December 2026. Update the clone and run <code>sudo bash install/install.sh 40</code>: it installs the new version into the same folder, writes <code>/etc/fossedalab.conf</code> from <code>/etc/fosslab.conf</code> (the same settings under their new names; the old file is kept), and replaces the old PATH and menu entries. Groups, courses and the students' workspaces (<code>~/fosslab</code>, <code>~/fosslab-&lt;course&gt;</code>) are not touched: the migrated configuration keeps their names. The old commands (<code>fosslab</code>, <code>fosslab-supervisor</code>, <code>fosslab-course</code>...) still work. In WordPress, install the plugin <em>FOSSEDAlab Tutorial</em> and deactivate <em>FOSSLab Tutorial</em>: pages with <code>[fosslab_tutorial]</code> keep working, and the settings are taken over.</p>
+
+<h3>Courses</h3>
+<p>Each course has its own teachers, its own students and its own settings, so several courses (or several editions of one) can run on the same server. A student can be in several courses: they work in a separate folder for each, <code>~/fossedalab-&lt;course&gt;</code>, and switch with <em>File &gt; Course</em>. Only a course's own teachers see its students' work.</p>
+<p>Everything is in the Supervisor's <strong>Courses</strong> menu:</p>
+<table>
+<tr><th>Menu entry</th><th>What it does</th></tr>
+<tr><td>New course (wizard)...</td><td>Five pages: <em>Course</em> (id, e.g. <code>micro-2026</code>, and title), <em>Teachers</em>, <em>Students</em> (add them one by one, <em>Import CSV...</em> or <em>Paste a list...</em> copied from a spreadsheet: user name and full name per line), <em>Teaching</em> (teachers may read, or read and write, the students' work; the tutorial's op-amp as a library: none, one shared read-only copy, or a copy of their own; the tutorial's address) and <em>Review</em> (what applying it will change).</td></tr>
+<tr><td>Edit course..., Students...</td><td>The same pages, for an existing course. <em>Students</em> also shows the first password of every account the course created.</td></tr>
+<tr><td>Apply changes...</td><td>What will change on the server, and the command that does it (below).</td></tr>
+<tr><td>Duplicate as...</td><td>A new course from an existing one, with or without its students: next year's edition in a minute.</td></tr>
+<tr><td>Load from file..., Save to file...</td><td>Keep, share or reuse a course as a file.</td></tr>
+<tr><td>Archive...</td><td>Hide a finished course from its students' list. Nothing is deleted.</td></tr>
+<tr><td>Edit system configuration...</td><td>Edit a copy of <code>/etc/fossedalab.conf</code> (install location, image, folders the tools see...), with the command that installs it.</td></tr>
+</table>
+<p><strong>Applying.</strong> FOSSEDAlab runs without root, so it never changes the server by itself: a course is saved as a draft (<code>~/.config/fossedalab/courses/&lt;id&gt;.course</code>) and a teacher of the course with sudo rights applies it, in a terminal on the server:</p>
+<pre><code>$ sudo {{prefix}}/bin/fossedalab-course apply ~/.config/fossedalab/courses/micro-2026.course</code></pre>
+<p>It creates the groups <code>fl-micro-2026</code> (students) and <code>fl-micro-2026-t</code> (teachers); creates a local account, with a random first password to be changed at the first login, for every student that has none (existing accounts, local or from the university's directory, are only added); creates each student's workspace and gives the course's teachers access to it, and to nothing else; sets up the example library; and stops the access to removed students' work, keeping their accounts and files. It can be run again at any time. <em>Check</em> in the Apply dialog confirms it was done; restart the Supervisor to see the new students. On the server, <code>fossedalab-course list</code> shows your courses and <code>fossedalab-course show ID</code> one of them.</p>
+<p>A course is a plain text file (<code>id</code>, <code>title</code>, <code>teacher</code>, <code>access</code>, <code>example</code>, <code>student user Full Name</code>... one per line), so it can also be written by hand or generated from another system. The applied ones are in <code>{{prefix}}/courses</code>, readable only by each course's teachers. To move to a new server: install FOSSEDAlab, copy <code>{{prefix}}/courses</code> and <code>{{prefix}}/shared</code>, and apply each course again.</p>
+<p><strong>From the single-course setup.</strong> Installing this version turns the existing students (group <code>fossedalab</code>) into the course <code>default</code>, whose students keep <code>~/fossedalab</code>, and whose teachers are those of <code>FOSSEDALAB_TEACHERS</code>.</p>
+
+<h3>Supervising</h3>
+<p>Start <code>fossedalab-supervisor</code> (desktop menu: <em>FOSSEDAlab Supervisor</em>). It is the Library Manager plus a <strong>Course</strong> and a <strong>Student</strong> selector and a <strong>Roster</strong>:</p>
+<ul>
+<li>The roster lists every student of the course with their libraries, cells, last change and how many simulations, DRC, LVS and PEX runs pass; private notes per student; export to CSV.</li>
+<li>Choosing a student shows their workspace for that course, <strong>read only</strong>: open any view, browse the hierarchy, look at their DRC/LVS reports. Flows you run on their cells write to your own workspace (<code>~/fossedalab/.fossedalab/supervisor/&lt;course&gt;/&lt;student&gt;</code>), never to theirs.</li>
+<li><em>Copy to my workspace</em> on any of their cells, to try a fix.</li>
+</ul>
+<p>Access works through file ACLs, not passwords: each course's teachers' group can pass through the students' homes and read (or, if the course says so, also write) their course workspace, and new files inherit that. Nothing else in the students' homes is visible.</p>
+
+<h3>The reference op-amp library</h3>
+<p>Everything in chapters 2 to 11 (numbers and screenshots) comes from a reference library that FOSSEDAlab generates, so you can reproduce it, give it to the students, or change it:</p>
+<pre><code>$ fossedalab example opamp                # library opamp_tut in your workspace
+$ fossedalab example opamp --solution     # also the exercise's solution (opamp_2pole.va, setup model_2pole)</code></pre>
+<p>It writes the op-amp (schematic, symbol, layout), the testbenches <code>tb_opamp_ac</code> and <code>tb_opamp_tran</code> with their Simulation Environment setups (outputs and specifications, 15 corners, Monte Carlo), the op-amp's Verilog-A view <code>opamp.va</code>, and the setup <code>model</code> of <code>tb_opamp_ac</code> that simulates it instead of the transistors. The model is compiled when a simulation first needs it (or by hand: <code>fossedalab va opamp_tut opamp</code>).</p>
+<p><strong>Giving it to the students</strong> is a course setting (<em>Teaching</em> page: a shared read-only copy, or a copy of their own). By hand, without courses: generate it without the solution in a workspace of your own (e.g. a <code>course</code> account, or your <code>~/fossedalab</code>) and make that workspace readable by the students' group. Each student adds one line to their <code>~/fossedalab/fossedalab.lib</code> (<em>File &gt; Edit library definitions</em>):</p>
+<pre><code>INCLUDE /home/teacher/fossedalab/fossedalab.lib</code></pre>
+<p>The reference library then appears in their Library Manager, read only; <em>Copy cell...</em> gives them an editable copy of any cell.</p>
+
+<h3>Changing the example</h3>
+<p>The generator is <code>{{prefix}}/app/fossedalab/examples/opamp.py</code>: the device sizes (<code>MOS</code>, <code>CC_SIDE</code>), the testbenches' control blocks (<code>AC_CONTROL</code>, <code>TRAN_CONTROL</code>), the setups with specifications and corners (<code>ac_setup()</code>, <code>tran_setup()</code>, <code>va_setup()</code>) and the model's parameters. The layout is drawn by <code>examples/opamp_layout.py</code> with IHP's PCells and reads the sizes from <code>opamp.py</code>; its placement and routing rules are explained at the top of the file. After a change, generate into a new library (<code>--lib opamp_v2</code>) and check it: <code>fossedalab drc|lvs opamp_v2 opamp</code>.</p>
+<p>All the tutorial's screenshots and numbers come from the real programs, and can be retaken on your own server: in the Library Manager, <em>Tools &gt; Retake tutorial screenshots...</em> (or <code>fossedalab shots</code>). It rebuilds the op-amp from scratch in a folder of its own (<code>~/fossedalab-shots</code>, never your workspace), runs every flow, takes every screenshot and shows every number the chapters quote next to the value on your machine, in red where they differ. It takes about 10 minutes, on a private display unless you tick <em>On my display</em> (then the pictures show your desktop). From a git clone, <code>bash tests/server_shots.sh</code> does the same and also copies the pictures into the plugin and rebuilds its zip.</p>
+
+<h3>The exercise: answer key</h3>
+<table>
+<tr><th>Question</th><th>Expected answer</th></tr>
+<tr><td>1. GBW = 16.17 MHz, FP2 = 30 MHz</td><td>UGF ≈ 14.6 MHz, PM ≈ 63.7° (by hand: UGF·√(1 + (UGF/30 MHz)²) = 16.17 MHz gives 14.55 MHz, and 90° − arctan(14.55/30) = 64.1°). The second pole reduces |A| near the UGF, so the gain reaches 1 earlier: with two poles UGF &lt; GBW. (With all <code>_sd</code> at 0: otherwise <em>Run nominal</em> draws one random op-amp.)</td></tr>
+<tr><td>2. Calibration</td><td>FP2 = UGF / tan(90° − PM) = 16.17 / tan(29.62°) ≈ 28.4 MHz; GBW = 16.17 · √(1 + (16.17/28.4)²) ≈ 18.6 MHz (GBW_sd scaled to ≈ 0.262 MHz). Model: 16.2 MHz, 59.8° (the small error: the dominant pole's own phase and the rounding).</td></tr>
+<tr><td>3. Monte Carlo</td><td>UGF 16.16 ± 0.18 MHz, PM 59.9 ± 0.29°, offset 1.58 ± 2.04 mV.</td></tr>
+<tr><td>4. Spread of PM</td><td>From the GBW spread: UGF moves with GBW while FP2 is fixed, so UGF/FP2 and the PM change. It matches the transistors' σ (0.30°) here by coincidence of the two mechanisms; a model with correlated GBW and FP2 (both set by the bias current) would be more faithful.</td></tr>
+<tr><td>5. Second pole</td><td>p2 ≈ g<sub>m6</sub> / (2π (C<sub>L</sub> + C<sub>1</sub>)) with the Miller effect, and a right-half-plane zero at g<sub>m6</sub>/(2π C<sub>c</sub>) that also costs phase: the calibrated FP2 lumps both.</td></tr>
+</table>
+<p>The solution is the view <code>opamp_2pole.va</code> of cell <code>opamp</code> and the setup <code>model_2pole</code> of <code>tb_opamp_ac</code>, written with <code>--solution</code>; keep it out of the students' reach (generate it in a library they cannot include).</p>

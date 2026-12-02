@@ -1,4 +1,4 @@
-# container-env.sh -- runs INSIDE the IIC-OSIC-TOOLS image, called by fosslab-run.
+# container-env.sh -- runs INSIDE the IIC-OSIC-TOOLS image, called by fossedalab-run.
 #
 #   bash container-env.sh TOOL [ARGS...]
 #
@@ -6,12 +6,12 @@
 # /etc/profile.d), then moves everything the image points at its
 # read-only /headless home into the user's real $HOME.
 
-: "${FOSSLAB_PREFIX:?FOSSLAB_PREFIX not set}"
+: "${FOSSEDALAB_PREFIX:?FOSSEDALAB_PREFIX not set}"
 export HOME=${HOME:-/tmp}
 export USER=${USER:-$(id -un 2>/dev/null || echo designer)}
 
 # Writable per-user places (the image defaults live in read-only /headless).
-export XDG_RUNTIME_DIR=/tmp/fosslab-runtime-$(id -u)
+export XDG_RUNTIME_DIR=/tmp/fossedalab-runtime-$(id -u)
 export XDG_DATA_HOME=$HOME/.local/share
 mkdir -p "$XDG_RUNTIME_DIR" "$XDG_DATA_HOME" 2>/dev/null
 chmod 700 "$XDG_RUNTIME_DIR" 2>/dev/null
@@ -28,9 +28,9 @@ fi
 # Host programs in ~/.local/bin are built for the host OS: never let them
 # shadow the container's tools.
 PATH=$(printf '%s' "$PATH" | tr ':' '\n' | grep -vx "$HOME/.local/bin" | paste -sd: -)
-export PATH="$FOSSLAB_PREFIX/libexec:$PATH"
-export PYTHONPATH="$FOSSLAB_PREFIX/app${PYTHONPATH:+:$PYTHONPATH}"
-export PYTHONPYCACHEPREFIX=/tmp/fosslab-pycache-$(id -u)
+export PATH="$FOSSEDALAB_PREFIX/libexec:$PATH"
+export PYTHONPATH="$FOSSEDALAB_PREFIX/app${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPYCACHEPREFIX=/tmp/fossedalab-pycache-$(id -u)
 
 # KLayout: settings in the user's home, our macros first, then the PDK's.
 export KLAYOUT_HOME=$HOME/.klayout
@@ -41,21 +41,21 @@ if [ ! -f "$KLAYOUT_HOME/klayoutrc" ] && [ -f /headless/.klayout/klayoutrc ]; th
     sed 's#</config>#  <full-hierarchy-new-cell>true</full-hierarchy-new-cell>\n  <tip-window-hidden>hide-empty-layers=0,</tip-window-hidden>\n</config>#' \
         /headless/.klayout/klayoutrc > "$KLAYOUT_HOME/klayoutrc" 2>/dev/null
 fi
-export KLAYOUT_PATH="$KLAYOUT_HOME:$FOSSLAB_PREFIX/share/klayout:/headless/.klayout:$PDKPATH/libs.tech/klayout:$PDKPATH/libs.tech/klayout/tech"
+export KLAYOUT_PATH="$KLAYOUT_HOME:$FOSSEDALAB_PREFIX/share/klayout:/headless/.klayout:$PDKPATH/libs.tech/klayout:$PDKPATH/libs.tech/klayout/tech"
 
-export EDITOR=${FOSSLAB_EDITOR:-${EDITOR:-gedit}}
+export EDITOR=${FOSSEDALAB_EDITOR:-${EDITOR:-gedit}}
 export SHELL=/bin/bash
 
 TOOL=$1
 shift
 
 case "$TOOL" in
-fosslab-shell|shell)
+fossedalab-shell|shell)
     # An interactive shell with the whole environment, for advanced users.
-    export PS1='[fosslab \W]\$ '
+    export PS1='[fossedalab \W]\$ '
     exec bash --norc -i "$@"
     ;;
-fosslab-env)
+fossedalab-env)
     env | sort
     exit 0
     ;;

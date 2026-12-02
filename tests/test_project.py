@@ -1,4 +1,4 @@
-"""Tests of projects (app/fosslab/project.py).
+"""Tests of projects (app/fossedalab/project.py).
 
     python3 tests/test_project.py                 the logic, no simulator needed
     python3 tests/test_project.py --run WS        WS has the op-amp example: run project
@@ -9,8 +9,8 @@
 import sys
 from pathlib import Path
 
-from fosslab import project as pj
-from fosslab import simenv
+from fossedalab import project as pj
+from fossedalab import simenv
 
 ok = bad = 0
 
@@ -92,8 +92,8 @@ def unit() -> None:
           pj.random_signature(tb3) != pj.random_signature(tb1))
     import html
     import re
-    from fosslab.examples import opamp_char
-    ch = (Path(__file__).resolve().parent.parent / "wordpress/fosslab-tutorial/content/13c-cmrr.html").read_text()
+    from fossedalab.examples import opamp_char
+    ch = (Path(__file__).resolve().parent.parent / "wordpress/fossedalab-tutorial/content/13c-cmrr.html").read_text()
     m = re.search(r"<pre><code>(\.param vdd.*?)</code></pre>", ch, re.S)
     check("chapter 13.3 shows the NGSPICE block the guide's test uses",
           m is not None and html.unescape(m.group(1)).strip() == opamp_char.GUIDE_CMRR_CONTROL.strip())
@@ -109,7 +109,7 @@ def _exc(f):
 
 
 def run(ws_path: Path) -> None:
-    from fosslab.workspace import Workspace
+    from fossedalab.workspace import Workspace
     ws = Workspace(ws_path)
     p = pj.Project.load(ws, "opamp_char")
     check("example project has no problems", p.problems(ws) == [], str(p.problems(ws)))
@@ -165,7 +165,7 @@ def run(ws_path: Path) -> None:
     check("swing: low below high", tt["swing"]["vout_lo"] < 0.5 < tt["swing"]["vout_hi"])
     check("noise: 1/f noise at 1 kHz above the floor at 1 MHz", tt["noise"]["vn1k"] > 3 * tt["noise"]["vn1m"])
     # the step-by-step guide of chapter 13 gives the same numbers
-    from fosslab.examples import opamp_char
+    from fossedalab.examples import opamp_char
     g = opamp_char.build_guide(ws)
     check("the guide's project has no problems", g.problems(ws) == [], str(g.problems(ws)))
     gr = pj.run(ws, g, echo=quiet)
@@ -182,9 +182,9 @@ def run(ws_path: Path) -> None:
 
 def gui(ws_path: Path) -> None:
     import tkinter as tk
-    from fosslab.gui import style
-    from fosslab.gui.project_window import ProjectWindow
-    from fosslab.workspace import Workspace
+    from fossedalab.gui import style
+    from fossedalab.gui.project_window import ProjectWindow
+    from fossedalab.workspace import Workspace
     ws = Workspace(ws_path)
     root = tk.Tk()
     style.apply(root)

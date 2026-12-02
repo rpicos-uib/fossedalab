@@ -25,7 +25,7 @@ if grep -qi "scientific linux" /etc/redhat-release 2>/dev/null && [ "$EL" = 7 ];
         [ -f "$repo" ] || continue
         if grep -q "scientificlinux.org/linux/scientific/[^o]" "$repo"; then
             info "pointing $repo at the SL7 archive (linux/scientific/obsolete)"
-            cp -n "$repo" "$repo.fosslab-orig"
+            cp -n "$repo" "$repo.fossedalab-orig"
             sed -i 's#\(scientificlinux.org/linux/scientific/\)\([^o]\)#\1obsolete/\2#g' "$repo"
             # mirror lists point at dead mirrors: use the archive only
             sed -i 's|^mirrorlist=|#mirrorlist=|' "$repo"
@@ -52,7 +52,7 @@ if [ "$EL" = 7 ]; then
         [ -f "$repo" ] || continue
         if ! grep -q "archives.fedoraproject.org/pub/archive/epel/7" "$repo"; then
             info "pointing $repo at the EPEL 7 archive"
-            cp -n "$repo" "$repo.fosslab-orig"
+            cp -n "$repo" "$repo.fossedalab-orig"
             sed -i -e 's|^metalink=|#metalink=|' -e 's|^mirrorlist=|#mirrorlist=|' \
                 -e 's|^#\?baseurl=.*/epel/7/\(.*\)|baseurl=https://archives.fedoraproject.org/pub/archive/epel/7/\1|' \
                 "$repo"
@@ -79,15 +79,15 @@ if command -v apptainer >/dev/null 2>&1; then
 else
     info "installing Apptainer"
     if ! run_logged $PM -y install apptainer; then
-        if [ -n "$FOSSLAB_APPTAINER_RPM_URL" ]; then
-            run_logged $PM -y install "$FOSSLAB_APPTAINER_RPM_URL" || die "cannot install $FOSSLAB_APPTAINER_RPM_URL"
+        if [ -n "$FOSSEDALAB_APPTAINER_RPM_URL" ]; then
+            run_logged $PM -y install "$FOSSEDALAB_APPTAINER_RPM_URL" || die "cannot install $FOSSEDALAB_APPTAINER_RPM_URL"
         else
-            die "Apptainer is not in the repositories. Set FOSSLAB_APPTAINER_RPM_URL in fosslab.conf
+            die "Apptainer is not in the repositories. Set FOSSEDALAB_APPTAINER_RPM_URL in fossedalab.conf
      to an Apptainer RPM for EL$EL (github.com/apptainer/apptainer/releases) and run again."
         fi
     fi
 fi
-if [ "$FOSSLAB_APPTAINER_SUID" = yes ] && ! rpm -q apptainer-suid >/dev/null 2>&1; then
+if [ "$FOSSEDALAB_APPTAINER_SUID" = yes ] && ! rpm -q apptainer-suid >/dev/null 2>&1; then
     run_logged $PM -y install apptainer-suid || warn "apptainer-suid not available; relying on user namespaces (step 20)"
 fi
 
@@ -106,7 +106,7 @@ fi
 info "apptainer OK: $(apptainer --version)"
 
 # --- remote desktop ------------------------------------------------------------
-if [ "$FOSSLAB_INSTALL_X2GO" = yes ]; then
+if [ "$FOSSEDALAB_INSTALL_X2GO" = yes ]; then
     info "installing X2Go server and XFCE (remote desktop for students)"
     run_logged $PM -y install x2goserver x2goserver-xsession || warn "X2Go not installed"
     if [ "$EL" = 7 ]; then

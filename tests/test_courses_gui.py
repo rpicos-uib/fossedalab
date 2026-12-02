@@ -10,23 +10,23 @@ from pathlib import Path
 T = Path(sys.argv[1]); OUT = Path(sys.argv[2]); OUT.mkdir(parents=True, exist_ok=True)
 P = T / "prefix"; (P / "courses").mkdir(parents=True, exist_ok=True)
 H = T / "homes"
-os.environ["FOSSLAB_PREFIX"] = str(P)
+os.environ["FOSSEDALAB_PREFIX"] = str(P)
 os.environ["XDG_CONFIG_HOME"] = str(T / "xdg")
 (P / "courses" / "micro-2026.course").write_text(
     "format 1\nid micro-2026\ntitle Microelectronics 2026\nstate active\nteacher rodrigo\naccess rX\n"
     "example ro\nlibrary opamp_tut\nstudent bob Bob New\nstudent ann Ann Old\n")
 (P / "courses" / "micro-2026.passwords").write_text("bob Xk3pQ9wR2m\n")
 (P / "courses" / "index").write_text("# id state access title\nmicro-2026 active rX Microelectronics 2026\n"
-                                      "default active rX FOSSLab course\n")
+                                      "default active rX FOSSEDAlab course\n")
 for u in ("bob", "ann"):
-    ws = H / u / "fosslab-micro-2026"; (ws / "libs" / "work").mkdir(parents=True, exist_ok=True)
-    (ws / "fosslab.lib").write_text("DEFINE work libs/work\n")
-os.environ["FOSSLAB_ROSTER"] = f"micro-2026/bob:{H/'bob'};micro-2026/ann:{H/'ann'};default/ann:{H/'ann'}"
-from fosslab import config, course as cr
-from fosslab.gui import style
-from fosslab.gui.app import MainWindow
-from fosslab.gui.courses import CourseWindow, ApplyDialog
-from fosslab.workspace import Workspace
+    ws = H / u / "fossedalab-micro-2026"; (ws / "libs" / "work").mkdir(parents=True, exist_ok=True)
+    (ws / "fossedalab.lib").write_text("DEFINE work libs/work\n")
+os.environ["FOSSEDALAB_ROSTER"] = f"micro-2026/bob:{H/'bob'};micro-2026/ann:{H/'ann'};default/ann:{H/'ann'}"
+from fossedalab import config, course as cr
+from fossedalab.gui import style
+from fossedalab.gui.app import MainWindow
+from fossedalab.gui.courses import CourseWindow, ApplyDialog
+from fossedalab.workspace import Workspace
 from tkinter import messagebox as _mb
 SAID = []
 for _n in ("showinfo", "showerror", "showwarning"):
@@ -51,10 +51,10 @@ def grab(w, name):
 
 check("roster courses", config.roster_courses() == ["default", "micro-2026"])
 check("roster of one course", [u for u, _ in config.roster("micro-2026")] == ["ann", "bob"])
-check("student workspace path", config.student_workspace("micro-2026", H / "bob") == H / "bob" / "fosslab-micro-2026")
-check("legacy course path", config.student_workspace("default", H / "ann") == H / "ann" / "fosslab")
+check("student workspace path", config.student_workspace("micro-2026", H / "bob") == H / "bob" / "fossedalab-micro-2026")
+check("legacy course path", config.student_workspace("default", H / "ann") == H / "ann" / "fossedalab")
 
-me = Workspace(T / "me" / "fosslab"); me.init()
+me = Workspace(T / "me" / "fossedalab"); me.init()
 root = tk.Tk(); style.apply(root); root.geometry("1180x640+0+0")
 win = MainWindow(root, me, supervisor=True)
 pump()
@@ -62,7 +62,7 @@ check("course selector shows my courses", list(win.course_box.cget("values")) ==
 win.switch_course("micro-2026"); pump()
 check("students of the course", list(win.student_box.cget("values"))[1:] == ["ann", "bob"])
 win.switch_student("bob"); pump()
-check("opens bob's course workspace", win.ws.root == H / "bob" / "fosslab-micro-2026" and win.ws.readonly)
+check("opens bob's course workspace", win.ws.root == H / "bob" / "fossedalab-micro-2026" and win.ws.readonly)
 grab(root, "supervisor")
 win.switch_student("— my workspace —")
 
@@ -109,12 +109,12 @@ ad.check(); check("check: not applied yet", "Not applied" in ad.status.cget("tex
 ad.destroy(); root.destroy()
 
 # a student with two courses
-os.environ["FOSSLAB_COURSES"] = "micro-2026;default"
-os.environ.pop("FOSSLAB_WORKSPACE_SET", None); os.environ.pop("FOSSLAB_FROM_TOOL", None)
-check("student: first course by default", config.default_workspace() == Path.home() / "fosslab-micro-2026")
+os.environ["FOSSEDALAB_COURSES"] = "micro-2026;default"
+os.environ.pop("FOSSEDALAB_WORKSPACE_SET", None); os.environ.pop("FOSSEDALAB_FROM_TOOL", None)
+check("student: first course by default", config.default_workspace() == config.renamed(Path.home() / "fossedalab-micro-2026"))
 config.save_pref("course", "default")
-check("student: remembered course", config.default_workspace() == Path.home() / "fosslab")
-os.environ["FOSSLAB_WORKSPACE"] = "/x/y"; os.environ["FOSSLAB_WORKSPACE_SET"] = "1"
+check("student: remembered course", config.default_workspace() == config.renamed(Path.home() / "fossedalab"))
+os.environ["FOSSEDALAB_WORKSPACE"] = "/x/y"; os.environ["FOSSEDALAB_WORKSPACE_SET"] = "1"
 check("explicit workspace wins", config.default_workspace() == Path("/x/y"))
 print("FAILURES:", fails)
 sys.exit(1 if fails else 0)

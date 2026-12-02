@@ -1,11 +1,27 @@
-"""FOSSLab: a library-based design manager for the IHP SG13G2 open PDK.
+"""FOSSLab is now FOSSEDAlab (December 2026). This package only keeps the old
+name working for scripts written before: ``python3 -m fosslab ...`` and
+``import fosslab.simenv`` give the very same modules as ``fossedalab``."""
 
-Libraries -> cells -> views, each view opened in the right FOSS tool
-(xschem, KLayout, Magic, an editor), with netlisting, simulation, DRC,
-LVS and parasitic extraction run from one place, and a supervisor mode
-to browse every student's workspace.
+import importlib
+import importlib.abc
+import importlib.util
+import sys
 
-Runs inside the IIC-OSIC-TOOLS image (see runtime/fosslab-run).
-"""
+import fossedalab
 
-__version__ = "0.1.0"
+
+class _Alias(importlib.abc.MetaPathFinder, importlib.abc.Loader):
+    def find_spec(self, name, path=None, target=None):
+        if name.startswith("fosslab.") and name != "fosslab.__main__":
+            return importlib.util.spec_from_loader(name, self)
+        return None
+
+    def create_module(self, spec):
+        return importlib.import_module("fossedalab" + spec.name[len("fosslab"):])
+
+    def exec_module(self, module):
+        pass
+
+
+sys.meta_path.insert(0, _Alias())
+__version__ = fossedalab.__version__

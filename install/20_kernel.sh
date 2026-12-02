@@ -17,8 +17,8 @@ else
         warn "this kernel has no user.max_user_namespaces: install apptainer-suid"
     elif [ "$cur" -lt 1000 ]; then
         info "enabling user namespaces (was $cur)"
-        echo "user.max_user_namespaces = 15000" > /etc/sysctl.d/90-fosslab-userns.conf
-        sysctl -p /etc/sysctl.d/90-fosslab-userns.conf || die "sysctl failed"
+        echo "user.max_user_namespaces = 15000" > /etc/sysctl.d/90-fossedalab-userns.conf
+        sysctl -p /etc/sysctl.d/90-fossedalab-userns.conf || die "sysctl failed"
     else
         info "user namespaces already enabled ($cur)"
     fi

@@ -1,0 +1,3 @@
+#!/bin/bash
+# Inside the container: the FOSSEDAlab manager and command-line interface.
+exec python3 -m fossedalab "$@"

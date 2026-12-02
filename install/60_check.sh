@@ -8,8 +8,8 @@
 . "$(dirname "$0")/lib.sh"
 load_conf
 
-user=${1:-$(echo "$FOSSLAB_TEACHERS" | awk '{print $1}')}
-cmd="$FOSSLAB_PREFIX/bin/fosslab selftest"
+user=${1:-$(echo "$FOSSEDALAB_TEACHERS" | awk '{print $1}')}
+cmd="$FOSSEDALAB_PREFIX/bin/fossedalab selftest"
 if [ "$(id -u)" -eq 0 ]; then
     [ -n "$user" ] && id "$user" >/dev/null 2>&1 || die "give a normal user to run the check as"
     info "running the self-test as $user"
@@ -20,4 +20,4 @@ else
     (cd /tmp && $cmd)
     rc=$?
 fi
-[ "$rc" -eq 0 ] && info "FOSSLab is ready." || die "self-test failed (rc=$rc)"
+[ "$rc" -eq 0 ] && info "FOSSEDAlab is ready." || die "self-test failed (rc=$rc)"

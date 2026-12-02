@@ -1,0 +1,208 @@
+#!/bin/bash
+# fossedalab-run -- run one FOSS EDA tool inside the IIC-OSIC-TOOLS image.
+#
+#   fossedalab-run TOOL [ARGS...]      e.g.  fossedalab-run xschem foo.sch
+#   TOOL [ARGS...]                  when called through a symlink in $FOSSEDALAB_PREFIX/bin
+#
+# Runs on the host (Scientific Linux 7: bash 4.2, so no newer bash features).
+# The tool runs as the calling user, with the user's real $HOME, so files the
+# tools write belong to the student, and the supervisor's group ACLs apply.
+#
+# Configuration comes from /etc/fossedalab.conf (or $FOSSEDALAB_CONF). Every
+# variable can also be set in the environment, which wins.
+#
+# FOSSEDAlab was called FOSSLab until December 2026. What installations and
+# students already have keeps working: /etc/fosslab.conf, FOSSLAB_* settings,
+# the fosslab* commands and the ~/fosslab workspaces.
+
+set -e
+
+SELF=$(readlink -f "${BASH_SOURCE[0]}")
+RUNTIME_DIR=$(dirname "$SELF")
+
+# FOSSLAB_X -> FOSSEDALAB_X, unless the new one is set
+old_settings() {
+    local v n
+    for v in $(compgen -A variable FOSSLAB_); do
+        n=FOSSEDALAB_${v#FOSSLAB_}
+        if [ -z "${!n+x}" ]; then printf -v "$n" '%s' "${!v}"; export "${n?}"; fi
+    done
+}
+old_settings
+if [ -z "${FOSSEDALAB_CONF:-}" ] && [ ! -r /etc/fossedalab.conf ] && [ -r /etc/fosslab.conf ]; then
+    FOSSEDALAB_CONF=/etc/fosslab.conf
+fi
+CONF=${FOSSEDALAB_CONF:-/etc/fossedalab.conf}
+if [ -r "$CONF" ]; then
+    # shellcheck source=/dev/null
+    . "$CONF"
+    old_settings
+fi
+
+: "${FOSSEDALAB_PREFIX:=$(dirname "$RUNTIME_DIR")}"
+: "${FOSSEDALAB_RUNTIME:=apptainer}"                    # apptainer | podman
+: "${FOSSEDALAB_IMAGE:=$FOSSEDALAB_PREFIX/images/iic-osic-tools.sif}"
+: "${FOSSEDALAB_PODMAN_IMAGE:=docker.io/hpretl/iic-osic-tools:latest}"
+: "${FOSSEDALAB_BINDS:=/home}"                          # extra host dirs visible in the container
+# a workspace the user chose explicitly wins over the course's
+[ -n "${FOSSEDALAB_WORKSPACE:-}" ] && export FOSSEDALAB_WORKSPACE_SET=1
+: "${FOSSEDALAB_WS_NAME:=fossedalab}"
+# A workspace folder; one made before the rename (~/fosslab, ~/fosslab-<course>)
+# is used when only it exists.
+ws_dir() {
+    local new=$1 old
+    old=$(dirname "$1")/$(basename "$1" | sed 's/^fossedalab/fosslab/')
+    if [ ! -e "$new" ] && [ -e "$old" ]; then echo "$old"; else echo "$new"; fi
+}
+: "${FOSSEDALAB_WORKSPACE:=$(ws_dir "$HOME/$FOSSEDALAB_WS_NAME")}"
+: "${FOSSEDALAB_STUDENT_GROUP:=fossedalab}"
+: "${FOSSEDALAB_STAFF_GROUP:=fossedalab-staff}"
+: "${FOSSEDALAB_ACL_MODE:=rX}"
+
+# Which tool? Through a symlink the tool is the link name.
+TOOL=$(basename "$0")
+case "$TOOL" in fosslab|fosslab-*) TOOL=fossedalab${TOOL#fosslab} ;; esac   # the old names
+if [ "$TOOL" = "fossedalab-run" ]; then
+    if [ $# -eq 0 ]; then
+        echo "usage: fossedalab-run TOOL [ARGS...]" >&2
+        exit 2
+    fi
+    TOOL=$1
+    shift
+fi
+case "$TOOL" in fosslab|fosslab-*) TOOL=fossedalab${TOOL#fosslab} ;; esac   # the old names
+
+die() { echo "fossedalab-run: $*" >&2; exit 1; }
+
+# --- host-side work that must happen outside the container -----------------
+
+COURSES_DIR=$FOSSEDALAB_PREFIX/courses
+
+# Supervisor: hand the roster to the container, which cannot see the host's
+# full user and group database: "course/user:home" for every student of the
+# courses this teacher teaches (their course files are readable only by them).
+# Without courses: the single-course setup's group, as "user:home".
+if [ "$TOOL" = "fossedalab-supervisor" ]; then
+    roster=""
+    for f in "$COURSES_DIR"/*.course; do
+        [ -r "$f" ] || continue
+        cid=$(basename "$f" .course)
+        for u in $(awk '$1=="student"{print $2}' "$f"); do
+            h=$(getent passwd "$u" | cut -d: -f6)
+            [ -n "$h" ] && roster="$roster${roster:+;}$cid/$u:$h"
+        done
+    done
+    if [ -z "$roster" ] && [ ! -f "$COURSES_DIR/index" ]; then
+        members=$(getent group "$FOSSEDALAB_STUDENT_GROUP" | cut -d: -f4)
+        IFS=',' read -r -a _users <<< "$members"
+        for u in "${_users[@]}"; do
+            [ -n "$u" ] || continue
+            h=$(getent passwd "$u" | cut -d: -f6)
+            [ -n "$h" ] || continue
+            roster="$roster${roster:+;}$u:$h"
+        done
+    fi
+    export FOSSEDALAB_ROSTER="$roster"
+    # the system configuration, for Courses > Edit system configuration
+    [ -r "$CONF" ] && export FOSSEDALAB_CONF_TEXT="$(base64 < "$CONF" | tr -d '\n')" FOSSEDALAB_CONF_PATH="$CONF"
+    [ -n "$FOSSEDALAB_DEBUG" ] && echo "fossedalab-run: roster: $roster" >&2
+fi
+
+# Student: the active courses they are in ("id;id"), from their groups fl-<id>.
+mygroups=" $(id -Gn 2>/dev/null) "
+courses=""
+if [ -r "$COURSES_DIR/index" ]; then
+    while read -r cid cstate caccess _title; do
+        case "$cid" in \#*|'') continue ;; esac
+        [ "$cstate" = active ] || continue
+        case "$mygroups" in *" fl-$cid "*) courses="$courses${courses:+;}$cid" ;; esac
+    done < "$COURSES_DIR/index"
+fi
+export FOSSEDALAB_COURSES="$courses"
+
+# Keep the teachers' access on everything in the student's workspaces (new
+# files made inside the container may miss the default ACL). Cheap: only
+# files newer than the last fix are touched.
+fix_acl() {   # WORKSPACE GROUP MODE
+    local ws=$1 grp=$2 mode=$3 stamp=$1/.fossedalab/acl.stamp
+    [ -d "$ws" ] && [ -O "$ws" ] || return 0
+    command -v setfacl >/dev/null 2>&1 && getent group "$grp" >/dev/null 2>&1 || return 0
+    mkdir -p "$ws/.fossedalab"
+    if [ -f "$stamp" ]; then
+        find "$ws" -newer "$stamp" -print0 2>/dev/null \
+            | xargs -0 -r setfacl -m "g:$grp:$mode" 2>/dev/null || true
+    else
+        setfacl -R -m "g:$grp:$mode" "$ws" 2>/dev/null || true
+        find "$ws" -type d -print0 | xargs -0 -r setfacl -d -m "g:$grp:$mode" 2>/dev/null || true
+    fi
+    touch "$stamp"
+}
+if [ "$TOOL" = "fossedalab" ]; then
+    if [ -r "$COURSES_DIR/index" ]; then
+        while read -r cid cstate caccess _title; do
+            case ";$courses;" in *";$cid;"*) ;; *) continue ;; esac
+            if [ "$cid" = default ]; then ws=$HOME/$FOSSEDALAB_WS_NAME; else ws=$HOME/$FOSSEDALAB_WS_NAME-$cid; fi
+            ws=$(ws_dir "$ws")
+            fix_acl "$ws" "fl-$cid-t" "$caccess"
+        done < "$COURSES_DIR/index"
+    else
+        fix_acl "$FOSSEDALAB_WORKSPACE" "$FOSSEDALAB_STAFF_GROUP" "$FOSSEDALAB_ACL_MODE"   # single-course setup
+    fi
+fi
+
+# --- variables passed into the container ------------------------------------
+
+PASS_VARS="DISPLAY XAUTHORITY TERM LANG USER LOGNAME FOSSEDALAB_PREFIX FOSSEDALAB_WORKSPACE
+FOSSEDALAB_ROSTER FOSSEDALAB_STUDENT_GROUP FOSSEDALAB_STAFF_GROUP FOSSEDALAB_WS_NAME FOSSEDALAB_EDITOR
+FOSSEDALAB_TUTORIAL_URL FOSSEDALAB_DEBUG FOSSEDALAB_COURSES FOSSEDALAB_CONF_TEXT FOSSEDALAB_CONF_PATH
+FOSSEDALAB_WORKSPACE_SET"
+
+[ -n "$XAUTHORITY" ] || { [ -f "$HOME/.Xauthority" ] && export XAUTHORITY="$HOME/.Xauthority"; }
+export FOSSEDALAB_PREFIX FOSSEDALAB_WORKSPACE FOSSEDALAB_STUDENT_GROUP FOSSEDALAB_STAFF_GROUP FOSSEDALAB_WS_NAME
+
+ENTRY=(/bin/bash "$FOSSEDALAB_PREFIX/runtime/container-env.sh" "$TOOL" "$@")
+
+case "$FOSSEDALAB_RUNTIME" in
+apptainer|singularity)
+    RT=$(command -v apptainer || command -v singularity) || die "apptainer is not installed"
+    [ -r "$FOSSEDALAB_IMAGE" ] || die "image $FOSSEDALAB_IMAGE not found (run install/30_image.sh)"
+    for v in $PASS_VARS; do
+        if [ -n "${!v+x}" ]; then
+            export "APPTAINERENV_$v=${!v}" "SINGULARITYENV_$v=${!v}"
+        fi
+    done
+    args=(exec --cleanenv --pwd "$PWD" --bind "$FOSSEDALAB_PREFIX")
+    for b in $FOSSEDALAB_BINDS; do
+        [ -e "${b%%:*}" ] && args+=(--bind "$b")
+    done
+    exec "$RT" "${args[@]}" "$FOSSEDALAB_IMAGE" "${ENTRY[@]}"
+    ;;
+podman|docker)
+    RT=$(command -v "$FOSSEDALAB_RUNTIME") || die "$FOSSEDALAB_RUNTIME is not installed"
+    args=(run --rm -i --net=host --security-opt label=disable
+          -e "HOME=$HOME" -w "$PWD" --entrypoint /bin/bash)
+    [ -t 0 ] && [ -t 1 ] && args+=(-t)
+    if [ "$FOSSEDALAB_RUNTIME" = podman ]; then
+        args+=(--userns=keep-id)
+    else
+        args+=(--user "$(id -u):$(id -g)")
+    fi
+    for v in $PASS_VARS; do
+        [ -n "${!v+x}" ] && args+=(-e "$v")
+    done
+    args+=(-v "$HOME:$HOME" -v /tmp:/tmp)
+    case "$FOSSEDALAB_PREFIX/" in
+        "$HOME"/*) ;;
+        *) args+=(-v "$FOSSEDALAB_PREFIX:$FOSSEDALAB_PREFIX:ro") ;;
+    esac
+    for b in $FOSSEDALAB_BINDS; do
+        src=${b%%:*}
+        case "$src/" in "$HOME"/*|"$HOME/") continue ;; esac
+        [ -e "$src" ] && args+=(-v "$src:${b#*:}")
+    done
+    exec "$RT" "${args[@]}" "$FOSSEDALAB_PODMAN_IMAGE" "${ENTRY[@]:1}"
+    ;;
+*)
+    die "unknown FOSSEDALAB_RUNTIME '$FOSSEDALAB_RUNTIME' (use apptainer or podman)"
+    ;;
+esac

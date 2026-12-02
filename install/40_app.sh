@@ -1,13 +1,13 @@
 #!/bin/bash
-# Step 40: install FOSSLab itself into $FOSSLAB_PREFIX, the system config,
+# Step 40: install FOSSEDAlab itself into $FOSSEDALAB_PREFIX, the system config,
 # the PATH for every login, and desktop menu entries.
 
 . "$(dirname "$0")/lib.sh"
 need_root
 load_conf
 
-P=$FOSSLAB_PREFIX
-info "installing FOSSLab into $P"
+P=$FOSSEDALAB_PREFIX
+info "installing FOSSEDAlab into $P"
 mkdir -p "$P"
 for d in runtime libexec app share install; do
     rm -rf "${P:?}/$d.new"
@@ -18,64 +18,73 @@ done
 find "$P/app" -name __pycache__ -type d -prune -exec rm -rf {} +
 
 mkdir -p "$P/bin"
-TOOLS_LIST="fosslab fosslab-supervisor fosslab-shell fosslab-run xschem klayout ngspice magic netgen
-openvaf iverilog vvp gtkwave yosys librelane openroad qucs-s xyce gaw kpex"
+TOOLS_LIST="fossedalab fossedalab-supervisor fossedalab-shell fossedalab-run xschem klayout ngspice magic netgen
+openvaf iverilog vvp gtkwave yosys librelane openroad qucs-s xyce gaw kpex
+fosslab fosslab-supervisor fosslab-shell fosslab-run"          # the last four: the names before the rename
 for t in $TOOLS_LIST; do
-    ln -sfn ../runtime/fosslab-run "$P/bin/$t"
+    ln -sfn ../runtime/fossedalab-run "$P/bin/$t"
 done
-ln -sfn ../install/fosslab-course "$P/bin/fosslab-course"      # runs on the host, not in the image
-chmod 755 "$P/runtime/fosslab-run" "$P"/libexec/* "$P/install/fosslab-course"
+ln -sfn ../install/fossedalab-course "$P/bin/fossedalab-course"      # runs on the host, not in the image
+ln -sfn ../install/fossedalab-course "$P/bin/fosslab-course"
+chmod 755 "$P/runtime/fossedalab-run" "$P"/libexec/* "$P/install/fossedalab-course"
 chmod -R a+rX "$P/runtime" "$P/libexec" "$P/app" "$P/share" "$P/install" "$P/bin"
 # courses (their files are readable by their teachers only: never chmod -R them)
 mkdir -p "$P/courses" "$P/shared"
 chmod 755 "$P" "$P/courses" "$P/shared"
 
 # System configuration (an existing one is kept: it may have local edits).
-if [ ! -f /etc/fosslab.conf ]; then
-    cp "$FOSSLAB_CONF_USED" /etc/fosslab.conf
-    info "wrote /etc/fosslab.conf from $FOSSLAB_CONF_USED (edit it to change groups, image, tutorial URL...)"
-elif [ "$FOSSLAB_CONF_USED" != /etc/fosslab.conf ]; then
-    info "keeping the existing /etc/fosslab.conf (this run used $FOSSLAB_CONF_USED)"
+if [ ! -f /etc/fossedalab.conf ] && [ -f /etc/fosslab.conf ]; then
+    # an installation from before the rename: same settings, new names
+    sed 's/\bFOSSLAB_/FOSSEDALAB_/g' /etc/fosslab.conf > /etc/fossedalab.conf
+    info "wrote /etc/fossedalab.conf from /etc/fosslab.conf (FOSSLab's settings, renamed; the old file is kept)"
+elif [ ! -f /etc/fossedalab.conf ]; then
+    cp "$FOSSEDALAB_CONF_USED" /etc/fossedalab.conf
+    info "wrote /etc/fossedalab.conf from $FOSSEDALAB_CONF_USED (edit it to change groups, image, tutorial URL...)"
+elif [ "$FOSSEDALAB_CONF_USED" != /etc/fossedalab.conf ]; then
+    info "keeping the existing /etc/fossedalab.conf (this run used $FOSSEDALAB_CONF_USED)"
 fi
-chmod 644 /etc/fosslab.conf
+chmod 644 /etc/fossedalab.conf
 
-cat > /etc/profile.d/fosslab.sh <<EOF
-# FOSSLab: EDA tools of the IHP SG13G2 course (xschem, klayout, ngspice, ...)
+# the PATH and menu entries of the old name, replaced by the ones below
+rm -f /etc/profile.d/fosslab.sh /etc/profile.d/fosslab.csh /usr/share/applications/fosslab.desktop \
+      /usr/share/applications/fosslab-supervisor.desktop /usr/share/applications/fosslab-shell.desktop
+cat > /etc/profile.d/fossedalab.sh <<EOF
+# FOSSEDAlab: EDA tools of the IHP SG13G2 course (xschem, klayout, ngspice, ...)
 case ":\$PATH:" in *":$P/bin:"*) ;; *) PATH="$P/bin:\$PATH" ;; esac
 export PATH
 EOF
-cat > /etc/profile.d/fosslab.csh <<EOF
+cat > /etc/profile.d/fossedalab.csh <<EOF
 if ( "\$path" !~ *$P/bin* ) set path = ( $P/bin \$path )
 EOF
 
 # Desktop menu entries (X2Go/XFCE sessions)
 mkdir -p /usr/share/applications
-cat > /usr/share/applications/fosslab.desktop <<EOF
+cat > /usr/share/applications/fossedalab.desktop <<EOF
 [Desktop Entry]
 Type=Application
-Name=FOSSLab Library Manager
+Name=FOSSEDAlab Library Manager
 Comment=IHP SG13G2 design manager (xschem, KLayout, ngspice)
-Exec=$P/bin/fosslab
+Exec=$P/bin/fossedalab
 Icon=applications-engineering
 Terminal=false
 Categories=Development;Electronics;
 EOF
-cat > /usr/share/applications/fosslab-supervisor.desktop <<EOF
+cat > /usr/share/applications/fossedalab-supervisor.desktop <<EOF
 [Desktop Entry]
 Type=Application
-Name=FOSSLab Supervisor
-Comment=Browse the students' FOSSLab workspaces
-Exec=$P/bin/fosslab-supervisor
+Name=FOSSEDAlab Supervisor
+Comment=Browse the students' FOSSEDAlab workspaces
+Exec=$P/bin/fossedalab-supervisor
 Icon=system-users
 Terminal=false
 Categories=Development;Electronics;
 EOF
-cat > /usr/share/applications/fosslab-shell.desktop <<EOF
+cat > /usr/share/applications/fossedalab-shell.desktop <<EOF
 [Desktop Entry]
 Type=Application
-Name=FOSSLab Terminal
+Name=FOSSEDAlab Terminal
 Comment=A terminal with every EDA tool of the course
-Exec=xterm -title "FOSSLab terminal" -e $P/bin/fosslab-shell
+Exec=xterm -title "FOSSEDAlab terminal" -e $P/bin/fossedalab-shell
 Icon=utilities-terminal
 Terminal=false
 Categories=Development;Electronics;

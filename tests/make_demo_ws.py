@@ -5,9 +5,9 @@
 import sys
 from pathlib import Path
 
-from fosslab import flows, tools
-from fosslab.selftest import build_inverter, build_testbench
-from fosslab.workspace import Workspace
+from fossedalab import flows, tools
+from fossedalab.selftest import build_inverter, build_testbench
+from fossedalab.workspace import Workspace
 
 ws = Workspace(Path(sys.argv[1]))
 ws.init()

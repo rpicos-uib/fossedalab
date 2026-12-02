@@ -1,30 +1,43 @@
-# Shared helpers for the FOSSLab install scripts (bash 4.2: Scientific Linux 7).
+# Shared helpers for the FOSSEDAlab install scripts (bash 4.2: Scientific Linux 7).
 # shellcheck shell=bash
 
 set -o pipefail
 
 INSTALL_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 SRC_DIR=$(dirname "$INSTALL_DIR")
-LOG=${FOSSLAB_INSTALL_LOG:-/var/log/fosslab-install.log}
+LOG=${FOSSEDALAB_INSTALL_LOG:-/var/log/fossedalab-install.log}
 
-info() { echo "[fosslab] $*" | tee -a "$LOG" >&2; }
-warn() { echo "[fosslab] WARNING: $*" | tee -a "$LOG" >&2; }
-die()  { echo "[fosslab] ERROR: $*" | tee -a "$LOG" >&2; exit 1; }
+info() { echo "[fossedalab] $*" | tee -a "$LOG" >&2; }
+warn() { echo "[fossedalab] WARNING: $*" | tee -a "$LOG" >&2; }
+die()  { echo "[fossedalab] ERROR: $*" | tee -a "$LOG" >&2; exit 1; }
 
 need_root() {
     [ "$(id -u)" -eq 0 ] || die "run this as root (sudo $0)"
 }
 
+# FOSSEDAlab was FOSSLab until December 2026: FOSSLAB_X settings count as FOSSEDALAB_X.
+old_settings() {
+    local v n
+    for v in $(compgen -A variable FOSSLAB_); do
+        n=FOSSEDALAB_${v#FOSSLAB_}
+        if [ -z "${!n+x}" ]; then printf -v "$n" '%s' "${!v}"; export "${n?}"; fi
+    done
+}
+
 load_conf() {
-    # The installed config wins over the template next to these scripts.
-    local conf=${FOSSLAB_CONF:-}
+    # The installed config wins over the template next to these scripts
+    # (an installation from before the rename has /etc/fosslab.conf).
+    local conf=${FOSSEDALAB_CONF:-${FOSSLAB_CONF:-}}
     if [ -z "$conf" ]; then
-        if [ -r /etc/fosslab.conf ]; then conf=/etc/fosslab.conf
-        else conf=$INSTALL_DIR/fosslab.conf; fi
+        if [ -r /etc/fossedalab.conf ]; then conf=/etc/fossedalab.conf
+        elif [ -r /etc/fosslab.conf ]; then conf=/etc/fosslab.conf
+        else conf=$INSTALL_DIR/fossedalab.conf; fi
     fi
+    old_settings
     # shellcheck source=/dev/null
     . "$conf" || die "cannot read $conf"
-    export FOSSLAB_CONF_USED=$conf
+    old_settings
+    export FOSSEDALAB_CONF_USED=$conf
 }
 
 el_version() {

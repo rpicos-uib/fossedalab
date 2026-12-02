@@ -1,12 +1,12 @@
 #!/bin/bash
-# Build the FOSSLab image file on ANY machine with Apptainer (e.g. a Rocky/Alma
+# Build the FOSSEDAlab image file on ANY machine with Apptainer (e.g. a Rocky/Alma
 # workstation: sudo dnf install epel-release && sudo dnf install apptainer),
 # then copy it to the SL7 server:
 #
 #   ./build_sif.sh [TAG] [OUTPUT.sif]
-#   scp iic-osic-tools_2026.07.sif server:/opt/fosslab/images/
+#   scp iic-osic-tools_2026.07.sif server:/opt/fossedalab/images/
 #
-# or publish it on a web server and set FOSSLAB_SIF_URL in fosslab.conf.
+# or publish it on a web server and set FOSSEDALAB_SIF_URL in fossedalab.conf.
 # Useful when the server lacks the ~45 GB the build needs, or bandwidth.
 
 set -euo pipefail

@@ -1,0 +1,90 @@
+<h3>Workspace layout</h3>
+<p>Your workspace is <code>~/fossedalab-&lt;course&gt;</code> for each course you are in (<em>File &gt; Course</em> switches), or <code>~/fossedalab</code>:</p>
+<pre class="fl-nocopy"><code>~/fossedalab-&lt;course&gt;/
+  fossedalab.lib                 library definitions
+  projects/&lt;name&gt;.project.json   projects: testbenches run in order (chapters 12, 13)
+  libs/&lt;library&gt;/&lt;cell&gt;/      one folder per cell, one file per view
+      &lt;cell&gt;.sch .sym .gds .va .v .spice .md
+      &lt;cell&gt;_2pole.va ...         more views of the same kind (Copy view...)
+      &lt;tb&gt;.simenv.json            a testbench's Simulation Environment setup
+      &lt;tb&gt;.&lt;name&gt;.simenv.json     its other, named setups
+  sim/&lt;library&gt;/&lt;cell&gt;/       simulations: netlist, .raw waveforms, logs
+      corners/ montecarlo/     Simulation Environment runs: one folder per run,
+      sweep/ nominal/          results.csv, histograms, bar charts, sweep plots
+      montecarlo.&lt;name&gt;/ ...    the same, for a named setup
+  sim/projects/&lt;project&gt;/    a project's runs: one folder per step, results.csv
+  verif/&lt;library&gt;/&lt;cell&gt;/    drc/  lvs/  pex/  with their reports and status
+                               va/  compiled Verilog-A models (.osdi)
+</code></pre>
+<p><code>fossedalab.lib</code> accepts <code>DEFINE &lt;library&gt; &lt;folder&gt;</code> and <code>INCLUDE &lt;another fossedalab.lib&gt;</code> (for instance a library your teacher shares, which you see read only).</p>
+
+<h3>Commands</h3>
+<p>Every action of the Library Manager is also a command (in a terminal on the server):</p>
+<table>
+<tr><th>Command</th><th>Does</th></tr>
+<tr><td><code>fossedalab</code></td><td>the Library Manager</td></tr>
+<tr><td><code>fossedalab libs</code>, <code>fossedalab cells LIB</code></td><td>list libraries; cells with their views and status</td></tr>
+<tr><td><code>fossedalab new-lib NAME</code></td><td>new library</td></tr>
+<tr><td><code>fossedalab new-cell LIB CELL --views schematic,symbol</code></td><td>new cell with views</td></tr>
+<tr><td><code>fossedalab open LIB CELL --view layout</code></td><td>open a view in its program</td></tr>
+<tr><td><code>fossedalab hier LIB CELL</code></td><td>print the design hierarchy (<code>--gui</code> for the browser)</td></tr>
+<tr><td><code>fossedalab symbol LIB CELL</code></td><td>symbol from the schematic's pins</td></tr>
+<tr><td><code>fossedalab testbench LIB CELL</code></td><td>new testbench cell <code>tb_CELL</code></td></tr>
+<tr><td><code>fossedalab sim LIB CELL</code></td><td>netlist and simulate (<code>--setup NAME</code>: with that setup's views; <code>--extracted c1,c2</code>: use PEX views)</td></tr>
+<tr><td><code>fossedalab drc|lvs|pex LIB CELL</code></td><td>verification (<code>--show</code>: in a window)</td></tr>
+<tr><td><code>fossedalab va LIB CELL [--view NAME]</code></td><td>compile the Verilog-A view <code>CELL.va</code> (or <code>NAME.va</code>)</td></tr>
+<tr><td><code>fossedalab copy SRCLIB CELL DSTLIB [NEW]</code></td><td>copy a cell (also from the PDK examples)</td></tr>
+<tr><td><code>fossedalab rename LIB CELL NEW</code></td><td>rename, updating the instances in your schematics</td></tr>
+<tr><td><code>fossedalab simenv LIB TB [--setup NAME]</code></td><td>the Simulation Environment of a testbench</td></tr>
+<tr><td><code>fossedalab views LIB TB [--setup NAME] [--set CELL=VIEW]</code></td><td>which view of each cell the testbench simulates: <code>schematic</code>, <code>extracted</code>, <code>veriloga</code>, <code>veriloga:NAME</code></td></tr>
+<tr><td><code>fossedalab corners LIB TB [--setup NAME]</code></td><td>run its corners (saved setup), print the table</td></tr>
+<tr><td><code>fossedalab mc LIB TB [--setup NAME] [-n 200] [--variation mismatch|process] [--seed 1]</code></td><td>run its Monte Carlo, print the statistics</td></tr>
+<tr><td><code>fossedalab sweep LIB TB [--setup NAME] [--var vdd=1.0:1.4:0.1 ...] [--corners] [-j 8] [--save]</code></td><td>parametric sweep (chapter 8.2): every combination of the values, one row each. <code>--var</code>: <code>vdd=1.08,1.2,1.32</code> (list), <code>vdd=1.0:1.4:0.1</code> (by step), <code>vdd=lin:1.0:1.4:5</code>, <code>ibias=dec:1u:100u:5</code> (points per decade), <code>ibias=log:1u:100u:7</code>; <code>temp</code> sweeps the temperature. Without <code>--var</code>: the setup's sweep</td></tr>
+<tr><td><code>fossedalab analyses LIB TB [--setup NAME] [--import] [--add "ac dec 50 1 1G"] [--clear]</code></td><td>the analyses of a setup (chapter 8.2) and the <code>.control</code> block they write; <code>--import</code> takes them from the testbench's own block, <code>--clear</code> goes back to it</td></tr>
+<tr><td><code>fossedalab project [list]</code>, <code>show NAME</code></td><td>the workspace's projects; one project's steps, problems and last results</td></tr>
+<tr><td><code>fossedalab project run NAME [STEP...] [--force]</code></td><td>run a project (only the steps that changed), or some steps and what they need</td></tr>
+<tr><td><code>fossedalab project gui NAME</code></td><td>the Project window</td></tr>
+<tr><td><code>fossedalab example opamp [--lib NAME]</code></td><td>the tutorial's reference library, generated in your workspace</td></tr>
+<tr><td><code>fossedalab-course list</code>, <code>show ID</code></td><td>(teachers, on the server) your courses; one course's file</td></tr>
+<tr><td><code>sudo fossedalab-course apply FILE</code></td><td>(teachers) make the server match a course: groups, accounts, workspaces, access, example library</td></tr>
+<tr><td><code>sudo fossedalab-course archive ID</code>, <code>system-config FILE</code></td><td>(teachers) archive a course; install a new <code>/etc/fossedalab.conf</code></td></tr>
+<tr><td><code>fossedalab status</code></td><td>last results of every cell</td></tr>
+<tr><td><code>fossedalab selftest</code></td><td>check every tool and flow</td></tr>
+</table>
+<p>The programs themselves are available too: <code>xschem</code>, <code>klayout</code>, <code>ngspice</code>, <code>magic</code>, <code>netgen</code>, <code>openvaf</code>, <code>iverilog</code>, <code>gtkwave</code>, <code>yosys</code>... and <code>fossedalab-shell</code> opens a shell with the whole environment.</p>
+
+<h3>Keys worth knowing</h3>
+<table>
+<tr><th>xschem</th><th></th><th>KLayout</th><th></th></tr>
+<tr><td><kbd>Insert</kbd></td><td>place a symbol</td><td><kbd>F2</kbd></td><td>zoom to fit</td></tr>
+<tr><td><kbd>w</kbd></td><td>draw a wire</td><td><kbd>*</kbd></td><td>show all hierarchy levels</td></tr>
+<tr><td><kbd>q</kbd></td><td>edit properties</td><td><kbd>b</kbd> / <kbd>p</kbd></td><td>box / path</td></tr>
+<tr><td><kbd>e</kbd> / <kbd>Ctrl</kbd>+<kbd>e</kbd></td><td>descend / go up</td><td><kbd>i</kbd></td><td>instance (PCells: library SG13_dev)</td></tr>
+<tr><td><kbd>i</kbd></td><td>descend into symbol</td><td><kbd>k</kbd></td><td>ruler</td></tr>
+<tr><td><kbd>Ctrl</kbd>+<kbd>s</kbd></td><td>save</td><td><kbd>Ctrl</kbd>+<kbd>s</kbd></td><td>save</td></tr>
+</table>
+
+<h3>The Simulation Environment's setup file</h3>
+<p>Everything the Simulation Environment window shows is saved in <code>&lt;testbench&gt;.simenv.json</code> next to the testbench's schematic. You never need to edit it by hand, but it is plain text, and it is sometimes quicker (e.g. to copy a corner table from one testbench to another):</p>
+<pre class="fl-nocopy"><code>{
+  "variables": {"vdd": "1.2", "vcm": "0.8", "ibias": "10u", "cl": "1p"},
+  "outputs": [
+    {"name": "a0", "label": "DC gain", "min": 55, "max": null, "scale": 1.0, "unit": "dB", "expr": ""},
+    {"name": "g1m", "label": "Gain at 1 MHz", "min": 20, "max": null, "scale": 1.0, "unit": "dB",
+     "expr": "meas ac g1m find vdb(out) at=1e6"}
+  ],
+  "corners": [
+    {"name": "ss_125C", "enabled": true, "mos": "mos_ss", "cap": "cap_wcs", "res": "res_typ",
+     "temp": 125, "vars": {"vdd": "1.08"}}
+  ],
+  "montecarlo": {"runs": 200, "variation": "mismatch", "seed": 1, "jobs": 8},
+  "wave": "vdb(out)", "wave_logx": true, "wave_plot": "ac1",
+  "analyses": [{"kind": "op", "enabled": true, "params": {}},
+               {"kind": "ac", "enabled": true,
+                "params": {"type": "dec", "points": "50", "fstart": "1", "fstop": "10G"}}],
+  "sweep": {"vars": [{"name": "ibias", "mode": "step", "start": "4u", "stop": "12u", "n": "2u"},
+                     {"name": "temp", "mode": "list", "values": "-40 27 125"}], "corners": false},
+  "views": {"opamp_tut/opamp": {"view": "veriloga",
+            "params": {"A0dB": "agauss(A0dB_mean, A0dB_sd, 1)"}}}
+}</code></pre>
+<p>What a run does with it: the testbench is netlisted once; for each corner or Monte Carlo sample FOSSEDAlab copies the netlist and changes the IHP <code>.lib</code> sections (<code>mos_tt</code> → the corner's, or → <code>mos_tt_mismatch</code>/<code>mos_tt_stat</code> for Monte Carlo), every <code>.param</code> of a variable, the temperature and the random seed (a sweep point sets its swept variables and temperature the same way); adds the outputs' expressions and the waveform at the end of the control block (with <code>analyses</code>, the control block is first written from them, and the testbench's own is left out); runs ngspice; and collects every <code>name = value</code> ngspice prints. With <code>views</code>, the netlist of each listed cell is first replaced by the chosen view (a wrapper subcircuit with the same pins, connected by name): the extracted netlist, or the compiled Verilog-A model loaded with <code>pre_osdi</code>, its parameters set from the expressions.</p>
