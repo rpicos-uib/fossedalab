@@ -37,6 +37,14 @@ design variables or the temperature (list, linear, logarithmic; nested; optional
 at every corner), each output plotted against the swept variable
 (`analyses.py`; `fossedalab analyses`, `fossedalab sweep`).
 
+**Workspaces and PDKs.** Each workspace has one PDK, chosen when it is created
+(*File > New workspace*, `fossedalab -w FOLDER init --pdk sky130A`) and fixed from
+then on: IHP SG13G2 by default, or any PDK described in `share/pdks/*.toml`
+(shipped: ihp-sg13g2, sky130A; see `docs/design-pdk.md`). To move a design to
+another PDK, create a workspace for it and *Import libraries* (copy, renamed if
+needed; or link / include read only within the same PDK). A course fixes the PDK
+of its students' workspaces. `fossedalab pdks` lists what is known.
+
 ```
 fossedalab/
   runtime/fossedalab-run      host wrapper: runs any tool inside the IIC-OSIC-TOOLS image

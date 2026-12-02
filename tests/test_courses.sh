@@ -103,7 +103,9 @@ check "shared example built" test -f $P/shared/micro-2026/libs/opamp_tut/opamp/o
 check "shared example: no 'work' library" bash -c "! grep -q 'DEFINE work' $P/shared/micro-2026/fossedalab.lib"
 check "students include it read only" grep -qx "INCLUDE $P/shared/micro-2026/fossedalab.lib" /home/bob/fossedalab-micro-2026/fossedalab.lib
 check "shared copy readable by the course only" bash -c "stat -c '%a %G' $P/shared/micro-2026 | grep -qx '750 fl-micro-2026'"
-check "public index" grep -q '^micro-2026 active rX Microelectronics 2026' $P/courses/index
+check "public index" grep -q '^micro-2026 active rX pdk=ihp-sg13g2 Microelectronics 2026' $P/courses/index
+check "student workspace: the course's PDK" grep -qx 'PDK ihp-sg13g2' /home/bob/fossedalab-micro-2026/fossedalab.lib
+check "list shows the title, not the pdk" bash -c "$FC list | grep micro-2026 | grep -q ' Microelectronics 2026'"
 check "list as teacher shows the course" bash -c "su tina -s /bin/bash -c '$FC list' | grep -q micro-2026"
 check "list as another user hides it" bash -c "! su tom -s /bin/bash -c '$FC list' | grep -q micro-2026"
 
@@ -127,6 +129,10 @@ sed 's/^format   1/format   9/' /tmp/c2.course > /tmp/c9.course
 check "newer course format refused" bash -c "! SUDO_USER=tina $FC apply /tmp/c9.course"
 sed 's/^id       micro-2026/id       Bad Id/' /tmp/c2.course > /tmp/cbad.course
 check "invalid id refused" bash -c "! $FC apply /tmp/cbad.course"
+{ sed "s/^example  rw/example  none/" /tmp/c2.course; echo "pdk      sky130A"; } > /tmp/cpdk.course
+check "a course's PDK cannot change" bash -c "! SUDO_USER=tina $FC apply /tmp/cpdk.course"
+sed -e "s/^id       micro-2026/id       vlsi-2027/" -e "s/^example  none/example  ro/" /tmp/cpdk.course > /tmp/cpdk2.course
+check "IHP example refused for another PDK" bash -c "! SUDO_USER=tina $FC apply /tmp/cpdk2.course"
 
 # archive, legacy import
 SUDO_USER=tina $FC archive micro-2026 >/dev/null 2>&1

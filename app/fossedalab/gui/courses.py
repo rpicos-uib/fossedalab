@@ -17,7 +17,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox, simpledialog, ttk
 from typing import Callable
 
-from .. import config, course as cr, tools
+from .. import config, course as cr, pdks, tools
 from . import sorting, style
 
 PAGES = ("Course", "Teachers", "Students", "Teaching", "Review")
@@ -118,6 +118,12 @@ class CourseWindow(tk.Toplevel):
             row=2, column=1, sticky="w")
         ttk.Label(g, text="archived: kept, hidden from the students' course list", style="Muted.TLabel").grid(
             row=2, column=2, sticky="w", padx=8)
+        self.pdk_var = tk.StringVar()
+        ttk.Label(g, text="PDK").grid(row=3, column=0, sticky="w", pady=4, padx=(0, 10))
+        self.pdk_box = ttk.Combobox(g, textvariable=self.pdk_var, values=pdks.names(), width=16, state="readonly")
+        self.pdk_box.grid(row=3, column=1, sticky="w")
+        ttk.Label(g, text="the students' workspaces use it: cannot change later (the tutorial's "
+                  "example needs IHP SG13G2)", style="Muted.TLabel").grid(row=3, column=2, sticky="w", padx=8)
 
     def _page_teachers(self) -> None:
         f = self.pages["Teachers"]
@@ -198,8 +204,10 @@ class CourseWindow(tk.Toplevel):
     def _fill(self) -> None:
         c = self.c
         self.id_var.set(c.id)
+        self.pdk_var.set(c.pdk)
         if not self.new:
             self.id_entry.state(["disabled"])
+            self.pdk_box.state(["disabled"])
         self.title_var.set(c.title)
         self.state_var.set(c.state)
         self.teachers.delete(0, "end")
@@ -231,7 +239,8 @@ class CourseWindow(tk.Toplevel):
                          teachers=[self.teachers.get(i) for i in range(self.teachers.size())],
                          access=self.access_var.get(), example=self.example_var.get(),
                          library=self.library_var.get().strip() or "opamp_tut",
-                         tutorial=self.tutorial_var.get().strip(), students=self._students())
+                         tutorial=self.tutorial_var.get().strip(), students=self._students(),
+                         pdk=self.pdk_var.get() or cr.DEFAULT_PDK)
 
     # --- actions ------------------------------------------------------------------------
 

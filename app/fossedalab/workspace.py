@@ -118,9 +118,21 @@ def check_name(name: str, what: str = "name") -> str:
     return name
 
 
-def _pdk_libraries() -> list[Library]:
+def pdk_of_file(lib_file: Path) -> str:
+    """The PDK named by the ``PDK`` line of a fossedalab.lib (none: IHP SG13G2)."""
+    try:
+        for raw in lib_file.read_text(errors="replace").splitlines():
+            parts = raw.split("#", 1)[0].split()
+            if len(parts) >= 2 and parts[0].upper() == "PDK":
+                return parts[1]
+    except OSError:
+        pass
+    return pdks.DEFAULT
+
+
+def _pdk_libraries(pdk: "pdks.Pdk") -> list[Library]:
     libs = []
-    plibs = pdks.current().libraries()
+    plibs = pdk.libraries()
     for pl in plibs:
         if not pl.examples:
             libs.append(Library(pl.name, pl.dir, readonly=True, flat=True, extra_dirs=pl.extra_dirs,
@@ -159,21 +171,41 @@ class Workspace:
     def exists(self) -> bool:
         return self.lib_file.is_file()
 
-    def init(self) -> None:
-        """Create an empty workspace (does nothing to an existing one)."""
+    @property
+    def pdk_name(self) -> str:
+        """Fixed when the workspace is created (the ``PDK`` line; none: IHP SG13G2)."""
+        return pdk_of_file(self.lib_file)
+
+    @property
+    def pdk(self) -> "pdks.Pdk":
+        return pdks.get(self.pdk_name)
+
+    def init(self, pdk: str | None = None) -> None:
+        """Create an empty workspace for ``pdk`` (does nothing to an existing one)."""
 
         if self.readonly:
             raise PermissionError("read-only workspace")
+        if self.lib_file.exists():
+            if pdk and pdk != self.pdk_name:
+                raise ValueError(f"{self.root} is a workspace for {self.pdk_name}: "
+                                 f"its PDK cannot change (create a new workspace for {pdk})")
+            return
+        if not pdk:
+            from .course import pdk_for_new_workspace
+            pdk = pdk_for_new_workspace(self.root)     # a course workspace: the course's
+        p = pdks.get(pdk or pdks.DEFAULT)          # unknown PDK: stop before writing anything
         for d in ("libs", "sim", "verif", ".fossedalab"):
             (self.root / d).mkdir(parents=True, exist_ok=True)
-        if not self.lib_file.exists():
-            self.lib_file.write_text(
-                "# FOSSEDAlab library definitions (one line per library).\n"
-                "# DEFINE <library> <directory>   (relative to this file)\n"
-                "# INCLUDE <another fossedalab.lib>  (e.g. a library shared by the teacher)\n"
-                "# The IHP SG13G2 PDK libraries are always available, read only.\n"
-            )
-            self.add_library("work")
+        self.lib_file.write_text(
+            f"PDK {p.name}\n"
+            "# FOSSEDAlab library definitions (one line per library).\n"
+            "# PDK <name>   this workspace's PDK, fixed when it was created: to use\n"
+            "#              another one, create a new workspace and import libraries.\n"
+            "# DEFINE <library> <directory>   (relative to this file)\n"
+            "# INCLUDE <another fossedalab.lib>  (e.g. a library shared by the teacher)\n"
+            "# The PDK's device libraries are always available, read only.\n"
+        )
+        self.add_library("work")
 
     # --- libraries -------------------------------------------------------
 
@@ -199,6 +231,10 @@ class Workspace:
                 p = Path(parts[1]).expanduser()
                 if not p.is_absolute():
                     p = path.parent / p
+                other = pdk_of_file(p)
+                if p.is_file() and other != pdk_of_file(self.lib_file):
+                    self.other_pdk_includes[p] = other     # another PDK's libraries: not used
+                    continue
                 for lib in self._parse_lib_file(p, seen):
                     lib.readonly = lib.included = True   # someone else's library
                     libs.append(lib)
@@ -207,13 +243,18 @@ class Workspace:
         return libs
 
     def libraries(self, include_pdk: bool = True) -> list[Library]:
+        self.other_pdk_includes: dict[Path, str] = {}
         libs = self._parse_lib_file(self.lib_file, set())
         if self.readonly:
             for lib in libs:
                 lib.readonly = True
         if include_pdk:
             names = {lib.name for lib in libs}
-            libs += [lib for lib in _pdk_libraries() if lib.name not in names]
+            try:
+                plibs = _pdk_libraries(self.pdk)
+            except (KeyError, ValueError):
+                plibs = []          # PDK not described here: the GUI says so
+            libs += [lib for lib in plibs if lib.name not in names]
         return libs
 
     def own_libraries(self) -> list[Library]:

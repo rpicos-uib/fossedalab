@@ -199,9 +199,64 @@ def get(name: str) -> Pdk:
     return Pdk(data, f)
 
 
+_active: Pdk | None = None
+_extra_keys: set[str] = set()
+
+
+def _klayout_path(p: Pdk) -> str:
+    """KLAYOUT_PATH with the PDK's folders instead of another PDK's."""
+    keep = [e for e in os.environ.get("KLAYOUT_PATH", "").split(":")
+            if e and not Path(e).resolve().is_relative_to(config.PDK_ROOT.resolve())]
+    own = [p.path("libs.tech", "klayout"), p.path("libs.tech", "klayout", "tech")]
+    return ":".join(keep + [str(d) for d in own if d.is_dir()])
+
+
+def activate(p: Pdk) -> Pdk:
+    """Work with ``p``: the programs FOSSEDAlab starts from now on get its
+    variables (what sak-pdk sets: PDK, PDKPATH, SPICE_USERINIT_DIR, ...)."""
+
+    global _active, _extra_keys
+    if _active is p:
+        return p
+    for k in _extra_keys - set(p.env_extra):
+        os.environ.pop(k, None)
+    os.environ.update(p.env())
+    if not p.std_cells:
+        os.environ.pop("STD_CELL_LIBRARY", None)
+    os.environ["KLAYOUT_PATH"] = _klayout_path(p)
+    _extra_keys = set(p.env_extra)
+    _active = p
+    return p
+
+
+def use(ws) -> Pdk:
+    """Activate the PDK of workspace ``ws``."""
+    return activate(ws.pdk)
+
+
 def current() -> Pdk:
-    """The PDK FOSSEDAlab works with (one per workspace in a later step)."""
-    return get(config.PDK if config.PDK in _files() else DEFAULT)
+    """The active PDK (the workspace's; IHP SG13G2 until one is activated)."""
+    if _active is None:
+        return activate(get(config.PDK if config.PDK in _files() else DEFAULT))
+    return _active
+
+
+def default_name() -> str:
+    return DEFAULT
+
+
+def describe(p: Pdk) -> str:
+    """One line for menus: title and what is set up."""
+    parts = []
+    if p.families:
+        parts.append("corners")
+    if p._get("klayout", "drc"):
+        parts.append("DRC")
+    if p._get("klayout", "lvs"):
+        parts.append("LVS")
+    if p.magicrc:
+        parts.append("PEX")
+    return f"{p.title}" + (f"  ({', '.join(parts)})" if parts else "")
 
 
 def section_re(family: Family) -> re.Pattern:

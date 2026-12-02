@@ -56,7 +56,7 @@ usage() { sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 # --- reading a course file ---------------------------------------------------------
 
 FORMAT=1          # course file format this script understands
-C_ID=; C_TITLE=; C_STATE=active; C_TEACHERS=; C_ACCESS=rX; C_EXAMPLE=none; C_LIBRARY=opamp_tut
+C_ID=; C_TITLE=; C_STATE=active; C_TEACHERS=; C_ACCESS=rX; C_EXAMPLE=none; C_LIBRARY=opamp_tut; C_PDK=ihp-sg13g2
 C_TUTORIAL=; S_USERS=(); S_NAMES=()
 
 need_tools() {
@@ -67,7 +67,7 @@ need_tools() {
 
 parse_course() {
     local file=$1 line key rest user name n=0
-    C_ID=; C_TITLE=; C_STATE=active; C_TEACHERS=; C_ACCESS=rX; C_EXAMPLE=none; C_LIBRARY=opamp_tut
+    C_ID=; C_TITLE=; C_STATE=active; C_TEACHERS=; C_ACCESS=rX; C_EXAMPLE=none; C_LIBRARY=opamp_tut; C_PDK=ihp-sg13g2
     C_TUTORIAL=; S_USERS=(); S_NAMES=()
     while IFS= read -r line || [ -n "$line" ]; do
         n=$((n + 1))
@@ -85,6 +85,7 @@ parse_course() {
             access) C_ACCESS=$rest ;;
             example) C_EXAMPLE=$rest ;;
             library) C_LIBRARY=$rest ;;
+            pdk) C_PDK=$rest ;;
             tutorial) C_TUTORIAL=$rest ;;
             student)
                 read -r user name <<< "$rest"
@@ -105,6 +106,15 @@ check_course() {
     case "$C_EXAMPLE" in none|ro|rw) ;; *) warn "example '$C_EXAMPLE': none, ro or rw"; bad=1 ;; esac
     [[ "$C_LIBRARY" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || { warn "library '$C_LIBRARY'"; bad=1; }
     [ -n "$C_TEACHERS" ] || { warn "no teacher"; bad=1; }
+    [[ "$C_PDK" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { warn "pdk '$C_PDK'"; bad=1; }
+    if [ "$C_EXAMPLE" != none ] && [ "$C_PDK" != ihp-sg13g2 ]; then
+        warn "the tutorial's example is for IHP SG13G2 only: example none for a $C_PDK course"; bad=1
+    fi
+    if [ -f "$CDIR/$C_ID.course" ]; then          # the PDK is fixed once the course exists
+        local old
+        old=$(awk '$1=="pdk"{print $2}' "$CDIR/$C_ID.course")
+        [ "${old:-ihp-sg13g2}" = "$C_PDK" ] || { warn "the course's PDK is ${old:-ihp-sg13g2}: it cannot change"; bad=1; }
+    fi
     for u in $C_TEACHERS "${S_USERS[@]}"; do
         valid_user "$u" || { warn "'$u' is not a valid user name"; bad=1; }
     done
@@ -137,11 +147,11 @@ may_change() {   # may WHO change course ID?
 write_index() {
     local f
     {
-        echo "# id state access title (public: no personal data)"
+        echo "# id state access pdk=<pdk> title (public: no personal data)"
         for f in "$CDIR"/*.course; do
             [ -f "$f" ] || continue
             parse_course "$f"
-            echo "$C_ID $C_STATE $C_ACCESS $C_TITLE"
+            echo "$C_ID $C_STATE $C_ACCESS pdk=$C_PDK $C_TITLE"
         done
     } > "$CDIR/index.new"
     chmod 644 "$CDIR/index.new"
@@ -155,13 +165,17 @@ ensure_workspace() {   # USER WS
     grp=$(id -gn "$user")
     [ -d "$ws" ] || install -d -o "$user" -g "$grp" -m 750 "$ws"
     if [ ! -f "$ws/fossedalab.lib" ]; then
-        cat > "$ws/fossedalab.lib" <<'EOF'
+        { echo "PDK $C_PDK"
+          cat <<'EOF'
 # FOSSEDAlab library definitions (one line per library).
+# PDK <name>   this workspace's PDK, fixed when it was created: to use
+#              another one, create a new workspace and import libraries.
 # DEFINE <library> <directory>   (relative to this file)
 # INCLUDE <another fossedalab.lib>  (e.g. a library shared by the teacher)
-# The IHP SG13G2 PDK libraries are always available, read only.
+# The PDK's device libraries are always available, read only.
 DEFINE work libs/work
 EOF
+        } > "$ws/fossedalab.lib"
         mkdir -p "$ws/libs/work" "$ws/sim" "$ws/verif" "$ws/.fossedalab"
         chown -R "$user:$grp" "$ws"
     fi
@@ -317,6 +331,7 @@ cmd_list() {
     printf '%-20s %-9s %-5s %s\n' ID STATE ACCESS TITLE
     while read -r id state access title; do
         case "$id" in \#*|'') continue ;; esac
+        case "$title" in pdk=*' '*) title=${title#* } ;; pdk=*) title= ;; esac   # pdk=<name> (since 0.3)
         f=$CDIR/$id.course
         if [ -r "$f" ]; then
             printf '%-20s %-9s %-5s %s (%s students)\n' "$id" "$state" "$access" "$title" \

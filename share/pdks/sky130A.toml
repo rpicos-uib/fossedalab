@@ -1,0 +1,53 @@
+# FOSSEDAlab description of SkyWater SKY130 (open_pdks sky130A).
+# See ihp-sg13g2.toml for what each key means.
+
+name  = "sky130A"
+title = "SkyWater SKY130 (130 nm CMOS)"
+root  = "$PDK_ROOT/sky130A"
+vdd   = 1.8
+std_cells = "sky130_fd_sc_hd"
+devices = ["sky130_fd_pr/", "sky130_stdcells/"]
+
+[xschem]
+rc = "libs.tech/xschem/xschemrc"
+symbol_dirs = ["libs.tech/xschem", "libs.tech/xschem/sky130_fd_pr", "libs.tech/xschem/sky130_stdcells"]
+
+[[xschem.library]]
+name  = "sky130_fd_pr"
+dir   = ["libs.tech/xschem/sky130_fd_pr"]
+about = "SKY130 primitive devices (transistors, R, C, ...)"
+
+[[xschem.library]]
+name  = "sky130_stdcells"
+dir   = ["libs.tech/xschem/sky130_stdcells"]
+layout = "libs.ref/sky130_fd_sc_hd/gds/sky130_fd_sc_hd.gds"
+about = "SKY130 standard cells (sky130_fd_sc_hd symbols)"
+
+[[xschem.library]]
+name  = "sky130_tests"
+dir   = ["libs.tech/xschem/sky130_tests"]
+about = "SKY130 example testbenches (read only: copy a cell to edit it)"
+examples = true
+
+[ngspice]
+init_dir = "libs.tech/ngspice"
+# $::SKYWATER_MODELS is set by the PDK's xschemrc (libs.tech/combined).
+models = ".lib $::SKYWATER_MODELS/sky130.lib.spice tt"
+
+# One file for every device: the section is the corner of all of them.
+# Monte Carlo: <corner>_mm varies mismatch only; mc varies the process (around tt).
+[[ngspice.family]]
+name     = "mos"
+label    = "Models"
+lib      = 'sky130\.lib\.spice'
+file     = "sky130.lib.spice"
+sections = ["tt", "ss", "ff", "sf", "fs"]
+montecarlo = { mismatch = "{section}_mm", process = "mc" }
+
+[klayout]
+tech = "sky130A"
+drc  = "klayout -b -r {root}/libs.tech/klayout/drc/sky130A_mr.drc -rd input={gds} -rd top_cell={cell} -rd report={out}/{cell}_drc.lyrdb"
+lvs  = "{python} {root}/libs.tech/klayout/lvs/run_lvs.py --design={gds} --net={cdl} --report={out}/{cell}.lvsdb --output_netlist={out}/{cell}_extracted.cir"
+
+[magic]
+rc = "libs.tech/magic/sky130A.magicrc"

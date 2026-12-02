@@ -34,6 +34,14 @@ def check(name, cond):
         fails.append(name)
 
 
+def raises_key(f, *a):
+    try:
+        f(*a)
+    except KeyError:
+        return True
+    return False
+
+
 def raises(f, *a):
     try:
         f(*a)
@@ -144,6 +152,81 @@ rc_file.write_text(rc_file.read_text() + "set my_own 1\n")
 tools.ensure_user_xschemrc(ws)
 check("... unless the user added lines", "set my_own 1" in rc_file.read_text())
 
+# --- the PDK of a workspace -----------------------------------------------------------
+from fossedalab import course, pdks  # noqa: E402
+
+check("a workspace says its PDK", src.lib_file.read_text().startswith("PDK ihp-sg13g2\n")
+      and src.pdk_name == "ihp-sg13g2")
+legacy = HOME / "legacy"
+legacy.mkdir()
+(legacy / "fossedalab.lib").write_text("DEFINE work libs/work\n")
+check("no PDK line: IHP SG13G2", Workspace(legacy).pdk_name == "ihp-sg13g2")
+sky = libimport.create_workspace(HOME / "fossedalab-workspaces" / "sky", "sky130A")
+check("new workspace for sky130A", sky.pdk_name == "sky130A"
+      and {"sky130_fd_pr", "sky130_stdcells"} <= {l.name for l in sky.libraries()}
+      and "sg13g2_pr" not in {l.name for l in sky.libraries()})
+check("its PDK cannot change", raises(sky.init, "ihp-sg13g2"))
+check("unknown PDK refused, nothing written",
+      raises_key(Workspace(HOME / "nopdk").init, "nosuchpdk") and not (HOME / "nopdk").exists())
+pdks.use(sky)
+check("activating sets sak-pdk's variables", os.environ["PDK"] == "sky130A"
+      and os.environ["SPICE_USERINIT_DIR"].endswith("sky130A/libs.tech/ngspice")
+      and "sky130A/libs.tech/klayout" in os.environ["KLAYOUT_PATH"]
+      and "ihp-sg13g2" not in os.environ["KLAYOUT_PATH"])
+pdks.use(src)
+check("... and back", os.environ["PDK"] == "ihp-sg13g2" and "sky130A" not in os.environ["KLAYOUT_PATH"])
+env = tools.ws_env(sky)
+check("tools started for a workspace get its PDK", env["PDK"] == "sky130A" and os.environ["PDK"] == "ihp-sg13g2")
+rc, _ = tools.xschem_setup(sky)
+check("xschem sources the PDK's xschemrc", "sky130A/libs.tech/xschem/xschemrc" in rc.read_text())
+pdks.use(src)
+
+s_ihp = libimport.scan(src.root)
+check("a source says its PDK", s_ihp.pdk == "ihp-sg13g2" and s_ihp.other_pdk(sky) == "ihp-sg13g2"
+      and s_ihp.other_pdk(ws) is None)
+check("a folder's PDK from its devices", libimport.scan(src.root / "libs").pdk == "ihp-sg13g2")
+(src.root / "libs" / "blocks" / "inv" / "inv.gds").write_bytes(b"not really a gds")
+check("another PDK: no link", libimport.problems(sky, s_ihp, {"blocks": "blocks"}, "link") != [])
+check("another PDK: no include", libimport.problems(sky, s_ihp, {}, "include") != [])
+check("another PDK: copy allowed", libimport.problems(sky, s_ihp, {"blocks": "blocks"}, "copy") == [])
+libimport.run(sky, s_ihp, {"blocks": "blocks"}, "copy")
+check("another PDK: layouts not copied", (sky.root / "libs/blocks/inv/inv.sch").is_file()
+      and not (sky.root / "libs/blocks/inv/inv.gds").exists())
+check("another PDK: cells to fix listed", libimport.foreign_cells(sky, ["blocks"]) == {"blocks": ["inv"]})
+check("own PDK: nothing to fix", libimport.foreign_cells(ws, ["cells130"]) == {})
+with sky.lib_file.open("a") as f:
+    f.write(f"INCLUDE {src.lib_file}\n")
+libs = {l.name for l in sky.libraries()}
+check("an INCLUDE of another PDK is not used", "top" not in libs
+      and list(sky.other_pdk_includes.values()) == ["ihp-sg13g2"])
+
+# courses: the course's PDK
+c = course.Course(id="vlsi-2027", teachers=["tina"], pdk="sky130A")
+check("course file: pdk line", "pdk      sky130A" in c.text() and course.Course.parse(c.text()).pdk == "sky130A")
+check("course file: no pdk line for IHP", "pdk" not in course.Course(id="a", teachers=["t"]).text())
+check("course: IHP example refused for sky130A",
+      any("IHP" in x for x in course.Course(id="b", teachers=["t"], pdk="sky130A", example="ro").problems()))
+check("course: changing the PDK is flagged",
+      any("NOT POSSIBLE" in x for x in course.changes(course.Course(id="a", teachers=["t"]), c)))
+idx = HOME / "prefix" / "courses"
+idx.mkdir(parents=True)
+(idx / "index").write_text("# id state access pdk=<pdk> title\nvlsi-2027 active rX pdk=sky130A VLSI 2027\n"
+                           "micro-2026 active rX Microelectronics 2026\n")
+os.environ["FOSSEDALAB_PREFIX"] = str(HOME / "prefix")
+config.PREFIX = HOME / "prefix"
+e = {x["id"]: x for x in course.public_index()}
+check("index: PDK and title", e["vlsi-2027"]["pdk"] == "sky130A" and e["vlsi-2027"]["title"] == "VLSI 2027")
+check("index: an old line is IHP", e["micro-2026"]["pdk"] == "ihp-sg13g2"
+      and e["micro-2026"]["title"] == "Microelectronics 2026")
+os.environ["FOSSEDALAB_COURSES"] = "vlsi-2027;micro-2026"
+cw = Workspace(HOME / "fossedalab-vlsi-2027")
+cw.init()
+check("a course workspace gets the course's PDK", cw.pdk_name == "sky130A")
+cw2 = Workspace(HOME / "fossedalab-micro-2026")
+cw2.init()
+check("... an IHP course's, IHP", cw2.pdk_name == "ihp-sg13g2")
+os.environ.pop("FOSSEDALAB_COURSES")
+
 # --- GUI --------------------------------------------------------------------------------
 if os.environ.get("DISPLAY"):
     import tkinter as tk
@@ -177,7 +260,10 @@ if os.environ.get("DISPLAY"):
     d.name.set("inv130")
     d.import_after.set(True)
     d._ok()
-    check("dialog: result", d.result == (HOME / "fossedalab-workspaces" / "inv130", True))
+    check("dialog: IHP by default", d.pdk() == "ihp-sg13g2")
+    d.pdk_label.set(next(v for v in d.pdk_names if v == "sky130A") + ": x")
+    d._ok()
+    check("dialog: result", d.result == (HOME / "fossedalab-workspaces" / "inv130", "sky130A", True))
 
     d = ImportDialog(root, ws, libimport.recent())
     d.load(src.root)

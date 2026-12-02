@@ -277,13 +277,14 @@ root.geometry("1180x640+0+0")
 win.reveal(LIB, "opamp")
 # Getting started: the window with numbered markers, as a student sees it
 ws_text = win.ws_label.cget("text")
-win.ws_label.configure(text="~/fossedalab")
+shown_ws = f"~/fossedalab   ·   PDK {ws.pdk_name}"     # not this machine's folder
+win.ws_label.configure(text=shown_ws)
 root.lift()
 pump(root, 0.8)
 save(tour.grab(win, screen), "lm_tour")
 grab_tk(root, "lm_opamp", root)
 win.reveal(LIB, "tb_opamp_ac")
-win.ws_label.configure(text="~/fossedalab")        # not this machine's folder
+win.ws_label.configure(text=shown_ws)        # not this machine's folder
 grab_tk(root, "lm_tb_ac", root)
 win.ws_label.configure(text=ws_text)
 
@@ -506,7 +507,7 @@ from fossedalab.gui.simenv_window import RowDialog, SimEnvWindow as _SE  # noqa:
 
 lm = win.project_menu
 win._fill_project_menu()
-win.ws_label.configure(text="~/fossedalab")       # not this machine's folder
+win.ws_label.configure(text=shown_ws)       # not this machine's folder
 root.lift()
 pump(root, 0.5)
 lm.post(root.winfo_rootx() + 60, root.winfo_rooty())

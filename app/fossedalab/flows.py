@@ -98,6 +98,7 @@ def netlist(ws: Workspace, lib: str, cell: str, out_dir: Path | None = None,
             lvs: bool = False, schematic: Path | None = None,
             echo: Echo | None = None) -> Path:
     """Netlist a schematic with xschem in batch mode. Returns the netlist path."""
+    pdks.use(ws)                 # run with the workspace's PDK
 
     sch = schematic or ws.view_path(lib, cell, "schematic")
     if not sch.is_file():
@@ -187,6 +188,7 @@ def _lib_of(ws: Workspace, tb_lib: str, cell: str) -> str:
 def simulate(ws: Workspace, lib: str, cell: str, schematic: Path | None = None,
              use_extracted: list[str] | None = None, echo: Echo | None = None,
              setup: str = "") -> FlowResult:
+    pdks.use(ws)                 # run with the workspace's PDK
     sch = schematic or ws.view_path(lib, cell, "schematic")
     d = _fresh(ws.sim_dir(lib, cell))
     log = d / "ngspice.log"
@@ -259,6 +261,7 @@ def lyrdb_counts(path: Path) -> dict[str, int]:
 
 def drc(ws: Workspace, lib: str, cell: str, density: bool = False, antenna: bool = False,
         echo: Echo | None = None) -> FlowResult:
+    pdks.use(ws)                 # run with the workspace's PDK
     d = ws.run_dir(lib, cell, "drc")
     if d.is_dir():
         shutil.rmtree(d)
@@ -271,7 +274,7 @@ def drc(ws: Workspace, lib: str, cell: str, density: bool = False, antenna: bool
         res.summary = str(e)
         return res.save()
     res.inputs = {"layout": str(gds)}
-    pdk = pdks.current()
+    pdk = ws.pdk
     argv = pdk.command("drc", gds=gds, cell=cell, out=d)
     if not density:
         argv += pdk.option("drc_no_density")
@@ -299,6 +302,7 @@ def drc(ws: Workspace, lib: str, cell: str, density: bool = False, antenna: bool
 # --- LVS --------------------------------------------------------------------------
 
 def lvs(ws: Workspace, lib: str, cell: str, echo: Echo | None = None) -> FlowResult:
+    pdks.use(ws)                 # run with the workspace's PDK
     d = ws.run_dir(lib, cell, "lvs")
     if d.is_dir():
         shutil.rmtree(d)
@@ -314,7 +318,7 @@ def lvs(ws: Workspace, lib: str, cell: str, echo: Echo | None = None) -> FlowRes
     cdl = d / f"{cell}.cdl"
     net.rename(cdl)
     res.inputs = {"layout": str(gds), "schematic_netlist": str(cdl)}
-    argv = pdks.current().command("lvs", gds=gds, cdl=cdl, cell=cell, out=d)
+    argv = ws.pdk.command("lvs", gds=gds, cdl=cdl, cell=cell, out=d)
     code = run(argv, d, log, echo, timeout=3600)
     text = "\n".join(p.read_text(errors="replace") for p in d.glob("*.log"))
     extracted = d / f"{gds.stem}_extracted.cir"
@@ -336,6 +340,7 @@ def lvs(ws: Workspace, lib: str, cell: str, echo: Echo | None = None) -> FlowRes
 
 def pex(ws: Workspace, lib: str, cell: str, cthresh: float = 0.0,
         echo: Echo | None = None) -> FlowResult:
+    pdks.use(ws)                 # run with the workspace's PDK
     d = ws.run_dir(lib, cell, "pex")
     if d.is_dir():
         shutil.rmtree(d)
@@ -362,7 +367,7 @@ def pex(ws: Workspace, lib: str, cell: str, cthresh: float = 0.0,
         f"ext2spice -p {{{d}}} -o {{{out}}}",
         "quit -noprompt",
     ]) + "\n")
-    code = run(["magic", "-dnull", "-noconsole", "-rcfile", str(pdks.current().magicrc), str(script)],
+    code = run(["magic", "-dnull", "-noconsole", "-rcfile", str(ws.pdk.magicrc), str(script)],
                d, log, echo, timeout=3600)
     res.inputs = {"layout": str(gds)}
     if out.is_file():

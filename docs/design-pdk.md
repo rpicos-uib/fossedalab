@@ -1,6 +1,7 @@
 # Design: several PDKs in FOSSEDAlab
 
-Status: agreed (2026-12-02). Done: step 1 (IHP description), step 2 (workspaces, import).
+Status: agreed (2026-12-02). Done: step 1 (IHP description), step 2 (workspaces, import),
+step 3 (the PDK of a workspace and of a course; sky130A description).
 
 ## What students and teachers should be able to do
 
@@ -250,9 +251,8 @@ pdks.detect_library(lib)         # which PDK a library's schematics use
 ## Command line
 
 ```
-fossedalab pdk list                         # known PDKs and what each supports
-fossedalab pdk show sky130A                 # the resolved description
-fossedalab pdk detect /foss/pdks/X          # writes a first description to stdout
+fossedalab pdks                             # known PDKs and what each supports
+fossedalab pdk-detect /foss/pdks/X          # writes a first description to stdout (step 6)
 fossedalab -w ~/fossedalab-workspaces/inv130 init --pdk sky130A
 fossedalab -w ~/fossedalab-workspaces/inv130 ...   # any command, in that workspace
 fossedalab import-lib SOURCE [LIB...] [--as NAME] [--link | --include]
@@ -279,6 +279,31 @@ fossedalab selftest --pdk sky130A
 6. **Adding a PDK and moving a design.** `pdk detect`, the wizard, the device
    replacement helper, tutorial chapters ("Several workspaces", "Using another
    PDK") and reference rows.
+7. **The tutorial for each PDK** (agreed 2026-12-02). The reader chooses a PDK in
+   the WordPress plugin and gets the same tutorial with that PDK's pictures and
+   values.
+   1. *Per-PDK text, IHP only:*
+      * The values in the chapters become placeholders, filled from each PDK's
+        results file: device names (`sg13g2_pr/sg13_lv_nmos`), model sections
+        (`mos_tt`), supply, measured numbers.
+      * The pictures go in `content/img/<pdk>/`.
+      * The plugin gets a PDK selector: a choice on the page, remembered in the
+        browser, plus a shortcode attribute `pdk="..."` for a fixed one.
+      * `fossedalab shots --pdk NAME` writes the results file and the pictures for
+        one PDK and checks the numbers against them.
+      * Nothing visible changes for IHP.
+   2. *sky130A:*
+      * The op-amp generator with sky130 devices, sized for 1.8 V; specs chosen
+        anew if needed.
+      * The schematic, simulation, corner, Monte Carlo, sweep and characterisation
+        chapters first.
+      * The layout chapters need a sky130 layout generator: IHP's layout script
+        uses IHP's KLayout PCells, which sky130A does not ship (magic's device
+        generators or gdsfactory instead). Until then they say the layout part
+        is shown with IHP.
+   * Each PDK adds about 10 minutes to `fossedalab shots`, and that run is the
+     strictest test of steps 4–5 on a real design.
+   * The videos stay IHP.
 
 sky130A goes first in steps 4–5. It is the PDK with the most outside material
 for students, and the one the student's question was most likely about.

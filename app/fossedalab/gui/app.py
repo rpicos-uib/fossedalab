@@ -122,11 +122,11 @@ class MainWindow:
         mb.add_cascade(label="Tools", menu=t)
         t.add_command(label="xschem (schematics)", command=self._start_xschem)
         t.add_command(label="KLayout (layout)",
-                      command=lambda: tools.spawn(["klayout", "-e", "-n", pdks.current().klayout_tech],
+                      command=lambda: tools.spawn(["klayout", "-e", "-n", self.ws.pdk.klayout_tech],
                                                   cwd=self.ws.root, env=tools.ws_env(self.ws)))
         t.add_command(label="Magic (layout)",
-                      command=lambda: tools.spawn(["magic", "-d", "XR", "-rcfile", str(pdks.current().magicrc)],
-                                                  cwd=self.ws.root))
+                      command=lambda: tools.spawn(["magic", "-d", "XR", "-rcfile", str(self.ws.pdk.magicrc)],
+                                                  cwd=self.ws.root, env=tools.ws_env(self.ws)))
         t.add_command(label="Terminal", command=lambda: tools.open_terminal(self.ws.root))
         t.add_separator()
         t.add_command(label="Run self-test (all tools and flows)", command=self.selftest)
@@ -149,7 +149,7 @@ class MainWindow:
             h.add_command(label="Tutorial", command=lambda: webbrowser.open(config.TUTORIAL_URL))
         h.add_command(label="Quick guide", command=self.quick_guide)
         h.add_command(label="About", command=lambda: messagebox.showinfo(
-            "FOSSEDAlab", f"FOSSEDAlab {__version__}\nIC design manager\nPDK: {pdks.current().title}\n{pdks.current().root}",
+            "FOSSEDAlab", f"FOSSEDAlab {__version__}\nIC design manager\nPDK: {self.ws.pdk.title}\n{self.ws.pdk.root}",
             parent=self.root))
 
     def _build(self) -> None:
@@ -172,7 +172,7 @@ class MainWindow:
             self._fill_course_boxes()
         ttk.Label(top, text="Workspace:", style="Head.TLabel").pack(side="left")
         self.ro_label = ttk.Label(top, text="READ ONLY", style="RO.TLabel")
-        self.ws_label = ttk.Label(top, text=_short(self.ws.root))
+        self.ws_label = ttk.Label(top, text=self._ws_text())
         self.ws_label.pack(side="left", padx=(4, 12))
 
         panes = ttk.PanedWindow(self.root, orient="horizontal")
@@ -299,9 +299,18 @@ class MainWindow:
             self.refresh_cells()
             return
         mine = self.lib_tree.insert("", "end", text="Workspace", open=True)
-        pdk = self.lib_tree.insert("", "end", text="PDK and examples (read only)", open=True)
+        pdk = self.lib_tree.insert("", "end", text=f"PDK {self.ws.pdk_name} (read only)", open=True)
         first = None
-        for lib in self.ws.libraries():
+        libs = self.ws.libraries()
+        notes = [f"{_short(f)} is for {other}, not {self.ws.pdk_name}: its libraries are not used"
+                 for f, other in self.ws.other_pdk_includes.items()]
+        try:
+            self.ws.pdk
+        except (KeyError, ValueError) as e:
+            notes.append(str(e.args[0] if e.args else e))
+        if notes:
+            self._info("; ".join(notes))
+        for lib in libs:
             is_pdk = lib.flat
             iid = self.lib_tree.insert(pdk if is_pdk else mine, "end", text=lib.name,
                                        tags=("ro",) if lib.readonly else ())
@@ -489,16 +498,18 @@ class MainWindow:
         if self.supervisor and self.student:
             self.switch_student(MY_WS)
         try:
+            pdks.use(ws)
             tools.xschem_setup(ws)
             tools.ensure_user_xschemrc(ws)
-        except OSError as e:
+        except (OSError, KeyError, ValueError) as e:
             messagebox.showerror("FOSSEDAlab", f"Cannot use {_short(ws.root)}: {e}", parent=self.root)
+            pdks.use(self.ws)
             return False
         libimport.remember(ws)
         self.home_ws = self.ws = ws
-        self.ws_label.configure(text=_short(ws.root))
+        self._show_ws()
         self.refresh_all()
-        self._info(f"Workspace {_short(ws.root)}")
+        self._info(f"Workspace {_short(ws.root)}  (PDK {ws.pdk_name})")
         return True
 
     def open_workspace_dialog(self) -> None:
@@ -511,13 +522,13 @@ class MainWindow:
     def new_workspace(self) -> None:
         from .. import libimport
         from .workspace_dialogs import NewWorkspaceDialog
-        res = NewWorkspaceDialog(self.root).run()
+        res = NewWorkspaceDialog(self.root, self.ws.pdk_name).run()
         if not res:
             return
-        folder, import_after = res
+        folder, pdk, import_after = res
         old = self.ws.root
         try:
-            ws = libimport.create_workspace(folder)
+            ws = libimport.create_workspace(folder, pdk)
         except (OSError, ValueError) as e:
             messagebox.showerror("FOSSEDAlab", str(e), parent=self.root)
             return
@@ -544,6 +555,14 @@ class MainWindow:
             return
         self.refresh_libraries(select=added[0] if added else None)
         self._info(f"Imported ({how}): {', '.join(added)}")
+        if src.other_pdk(self.ws) and how == "copy":
+            bad = libimport.foreign_cells(self.ws, added)
+            if bad:
+                lines = [f"{lib}: {', '.join(cells)}" for lib, cells in bad.items()]
+                messagebox.showinfo(
+                    "FOSSEDAlab", f"These cells use {src.pdk} devices. Replace them with "
+                    f"{self.ws.pdk_name} devices (and draw their layouts again):\n\n" + "\n".join(lines),
+                    parent=self.root)
 
     def new_cell(self) -> None:
         lib = self.current_lib()
@@ -948,7 +967,8 @@ class MainWindow:
         from .. import libimport
         libimport.remember(ws)
         self.home_ws = self.ws = ws
-        self.ws_label.configure(text=_short(ws.root))
+        pdks.use(ws)
+        self._show_ws()
         self.refresh_all()
         self._info(f"Course {cid}: workspace {_short(ws.root)}")
 
@@ -982,8 +1002,11 @@ class MainWindow:
                 self.student_var.set(MY_WS if not self.student else self.student)
                 return
             self.ws, self.student = ws, user
-        self.ws_label.configure(text=_short(self.ws.root) + (
-            f"   (student {self.student}{', course ' + self.course if self.course else ''})" if self.student else ""))
+        try:
+            pdks.use(self.ws)
+        except (KeyError, ValueError) as e:
+            messagebox.showerror("FOSSEDAlab", str(e), parent=self.root)
+        self._show_ws()
         if self.ws.readonly:
             self.ro_label.pack(side="left", before=self.ws_label, padx=(4, 0))
         else:
@@ -991,6 +1014,15 @@ class MainWindow:
         if self.supervisor:
             self.student_var.set(self.student or MY_WS)
         self.refresh_libraries()
+
+    def _ws_text(self) -> str:
+        text = f"{_short(self.ws.root)}   ·   PDK {self.ws.pdk_name}"
+        if self.student:
+            text += f"   (student {self.student}{', course ' + self.course if self.course else ''})"
+        return text
+
+    def _show_ws(self) -> None:
+        self.ws_label.configure(text=self._ws_text())
 
     def open_roster(self) -> None:
         from .supervisor import RosterWindow
@@ -1118,6 +1150,11 @@ def _root() -> tk.Tk:
 def run_gui(ws: Workspace, supervisor: bool = False, select: tuple[str, str] | None = None) -> int:
     if not ws.exists() and not ws.readonly:
         ws.init()
+    try:
+        pdks.use(ws)
+    except (KeyError, ValueError) as e:
+        messagebox.showerror("FOSSEDAlab", f"{e}\n\nAsk your teacher for the description of this PDK.")
+        return 1
     if not ws.readonly:
         tools.xschem_setup(ws)
         tools.ensure_user_xschemrc(ws)

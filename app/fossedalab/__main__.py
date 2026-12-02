@@ -56,10 +56,25 @@ def cmd_gui(ws: Workspace, args) -> int:
 
 
 def cmd_init(ws: Workspace, args) -> int:
-    ws.init()
+    ws.init(pdk=args.pdk)
     tools.xschem_setup(ws)
     tools.ensure_user_xschemrc(ws)
-    print(f"workspace ready: {ws.root}")
+    print(f"workspace ready: {ws.root}   (PDK {ws.pdk_name})")
+    return 0
+
+
+def cmd_pdks(ws: Workspace, args) -> int:
+    from . import pdks
+    here = ws.pdk_name if ws.exists() else ""
+    for name in pdks.names():
+        try:
+            p = pdks.get(name)
+            line = pdks.describe(p) + ("" if p.root.is_dir() else f"   (not installed: {p.root})")
+        except ValueError as e:
+            line = f"error: {e}"
+        print(f"{'*' if name == here else ' '} {name:18s} {line}")
+    if here:
+        print(f"(* this workspace's PDK: {ws.root})")
     return 0
 
 
@@ -532,7 +547,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--select", help="LIB/CELL to show")
     s.set_defaults(func=cmd_gui)
 
-    sub.add_parser("init", help="create the workspace").set_defaults(func=cmd_init)
+    s = sub.add_parser("init", help="create the workspace")
+    s.add_argument("--pdk", help="its PDK, fixed from then on (default ihp-sg13g2; see: fossedalab pdks)")
+    s.set_defaults(func=cmd_init)
+    sub.add_parser("pdks", help="the PDKs FOSSEDAlab knows").set_defaults(func=cmd_pdks)
     sub.add_parser("libs", help="list libraries").set_defaults(func=cmd_libs)
     s = sub.add_parser("cells", help="list the cells of a library")
     s.add_argument("lib")
@@ -627,7 +645,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_target(s)
     s.add_argument("--setup", help="a named setup (default: the default one)")
     s.add_argument("-n", "--runs", type=int)
-    s.add_argument("--variation", choices=simenv.variations())
+    s.add_argument("--variation", help="what Monte Carlo varies: mismatch or process (as the PDK names them)")
     s.add_argument("--seed", type=int)
     s.set_defaults(func=cmd_sweep)
 
@@ -707,12 +725,15 @@ def main(argv: list[str] | None = None) -> int:
     if not getattr(args, "func", None):
         args.func, args.supervisor, args.select = cmd_gui, False, None
     ws = workspace_from_env(args.workspace)
-    if args.func is not cmd_gui and args.func is not cmd_selftest and args.func is not cmd_init:
+    if args.func not in (cmd_gui, cmd_selftest, cmd_init, cmd_pdks):
         if not ws.exists():
             if ws.readonly:
                 sys.exit(f"fossedalab: no workspace in {ws.root}")
             ws.init()
     try:
+        if ws.exists() and args.func is not cmd_pdks:
+            from . import pdks
+            pdks.use(ws)                    # every program started from here: the workspace's PDK
         return args.func(ws, args)
     except (ValueError, KeyError, PermissionError, FileExistsError, FileNotFoundError,
             flows.FlowError) as e:

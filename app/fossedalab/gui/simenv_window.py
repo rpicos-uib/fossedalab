@@ -510,7 +510,7 @@ class SimEnvWindow(tk.Toplevel):
         self.mc_jobs = tk.StringVar()
         for i, (label, var, widget) in enumerate((
                 ("Number of runs", self.mc_runs, "entry"),
-                ("Analysis variation", self.mc_var, simenv.variations()),
+                ("Analysis variation", self.mc_var, simenv.variations(self.ws.pdk)),
                 ("Starting run # (seed)", self.mc_seed, "entry"),
                 ("Parallel jobs", self.mc_jobs, "entry"))):
             ttk.Label(form, text=label).grid(row=i, column=0, sticky="w", pady=3, padx=(0, 10))
@@ -735,8 +735,9 @@ class SimEnvWindow(tk.Toplevel):
             en = tk.BooleanVar(value=corner.enabled)
             vars_["enabled"] = en
             ttk.Checkbutton(self.grid_frame, variable=en).grid(row=1, column=c)
-            for r, (key, choices) in enumerate((("mos", simenv.sections("mos")), ("cap", simenv.sections("cap")),
-                                                ("res", simenv.sections("res"))), start=2):
+            pdk = self.ws.pdk
+            for r, (key, choices) in enumerate((("mos", simenv.sections("mos", pdk)), ("cap", simenv.sections("cap", pdk)),
+                                                ("res", simenv.sections("res", pdk))), start=2):
                 v = tk.StringVar(value=getattr(corner, key))
                 vars_[key] = v
                 ttk.Combobox(self.grid_frame, textvariable=v, values=choices, width=9).grid(
@@ -1068,7 +1069,7 @@ class SimEnvWindow(tk.Toplevel):
         var = d.result["var"].strip()
         vals = d.result["values"].split() or [""]
         rows = []
-        fams = simenv.families()
+        fams = simenv.families(self.ws.pdk)
         for m in fams[0].sections:
             for t in temps:
                 for v in vals:

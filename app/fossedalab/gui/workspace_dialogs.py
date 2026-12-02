@@ -6,7 +6,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, ttk
 
-from .. import libimport
+from .. import libimport, pdks
 from ..workspace import Workspace, check_name
 from . import style
 
@@ -46,9 +46,9 @@ class _Base(tk.Toplevel):
 
 
 class NewWorkspaceDialog(_Base):
-    """Result: (folder, import_after)."""
+    """Result: (folder, pdk, import_after)."""
 
-    def __init__(self, master):
+    def __init__(self, master, pdk: str = pdks.DEFAULT):
         super().__init__(master, "New workspace", "Create")
         b = self.body
         ttk.Label(b, text="A workspace holds your libraries, their simulations and verification runs.\n"
@@ -63,11 +63,26 @@ class NewWorkspaceDialog(_Base):
         ttk.Entry(b, textvariable=self.folder, width=48).grid(row=2, column=1, sticky="ew", pady=3)
         ttk.Button(b, text="Browse...", command=self._browse).grid(row=2, column=2, padx=(6, 0))
         ttk.Label(b, text="PDK:").grid(row=3, column=0, sticky="w")
-        ttk.Label(b, text="IHP SG13G2 (other PDKs: coming)", foreground=style.MUTED).grid(
-            row=3, column=1, sticky="w", pady=3)
+        self.pdk_names = []
+        labels = []
+        for n in pdks.names():
+            try:
+                p = pdks.get(n)
+            except (KeyError, ValueError):
+                continue
+            if p.root.is_dir():
+                self.pdk_names.append(n)
+                labels.append(f"{n}: {pdks.describe(p)}")
+        self.pdk_label = tk.StringVar(value=next((l for n, l in zip(self.pdk_names, labels) if n == pdk),
+                                                 labels[0] if labels else ""))
+        ttk.Combobox(b, textvariable=self.pdk_label, values=labels, state="readonly", width=56).grid(
+            row=3, column=1, columnspan=2, sticky="w", pady=3)
+        ttk.Label(b, text="Fixed once the workspace exists. For another PDK, create another workspace "
+                          "and import your libraries into it.", foreground=style.MUTED).grid(
+            row=4, column=1, columnspan=2, sticky="w")
         self.import_after = tk.BooleanVar(value=False)
         ttk.Checkbutton(b, text="Import libraries into it after creating it",
-                        variable=self.import_after).grid(row=4, column=1, sticky="w", pady=(6, 0))
+                        variable=self.import_after).grid(row=5, column=1, sticky="w", pady=(6, 0))
         b.columnconfigure(1, weight=1)
         self._auto = True
         self.name.trace_add("write", lambda *a: self._name_changed())
@@ -123,8 +138,11 @@ class NewWorkspaceDialog(_Base):
         if errs:
             self._check()
             return
-        self.result = (Path(self.folder.get().strip()).expanduser(), self.import_after.get())
+        self.result = (Path(self.folder.get().strip()).expanduser(), self.pdk(), self.import_after.get())
         self.destroy()
+
+    def pdk(self) -> str:
+        return self.pdk_label.get().split(":", 1)[0] or pdks.DEFAULT
 
 
 class ImportDialog(_Base):
@@ -210,6 +228,8 @@ class ImportDialog(_Base):
             self._check()
             return
         what = ("Workspace" if self.src.kind == "workspace" else "Folder") + f": {len(self.src.libs)} libraries"
+        if self.src.pdk:
+            what += f", PDK {self.src.pdk}"
         self.kind.configure(text=what)
         here = {l.name for l in self.ws.libraries()}
         for c, head in enumerate(("Import", "Library", "Cells", "Name here", "")):
@@ -241,9 +261,11 @@ class ImportDialog(_Base):
 
     def _refresh(self) -> None:
         how = self.how.get()
-        include_ok = self.src is not None and self.src.kind == "workspace"
+        other = self.src.other_pdk(self.ws) if self.src else None
+        include_ok = self.src is not None and self.src.kind == "workspace" and not other
         self.how_buttons["include"].state(["!disabled"] if include_ok else ["disabled"])
-        if how == "include" and not include_ok:
+        self.how_buttons["link"].state(["disabled"] if other else ["!disabled"])
+        if (how == "include" and not include_ok) or (how == "link" and other):
             self.how.set("copy")
             how = "copy"
         for w in self.entries.values():
@@ -259,6 +281,11 @@ class ImportDialog(_Base):
         picks = self.picks()
         errs = libimport.problems(self.ws, self.src, picks, how)
         warns = []
+        other = self.src.other_pdk(self.ws)
+        if other:
+            warns.append(f"These libraries are for {other}; this workspace is for {self.ws.pdk_name}. "
+                         "They are copied without their layouts, and their devices must be replaced "
+                         "(the cells are listed after the import).")
         if how == "include":
             hidden = libimport.shadowed(self.ws, self.src)
             if hidden:

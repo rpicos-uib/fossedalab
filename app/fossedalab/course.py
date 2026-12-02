@@ -8,6 +8,7 @@
     access   rX                     # what teachers may do in the students' work: rX | rwX
     example  ro                     # the tutorial's op-amp: none | ro (shared) | rw (own copy)
     library  opamp_tut              # its library name
+    pdk      ihp-sg13g2             # the students' PDK, fixed once applied (only if not IHP)
     tutorial https://memristors.uib.es/index.php/education/fosslab/
     student  bob    Bob Smith
     student  carol  Carol Jones
@@ -43,6 +44,7 @@ EXAMPLE = {"none": "no example library", "ro": "one shared copy, read only",
            "rw": "a copy of their own, read-write"}
 STATES = ("active", "archived")
 LEGACY_ID = "default"
+DEFAULT_PDK = "ihp-sg13g2"
 FORMAT = 1           # course file format (install/fossedalab-course knows the same number)
 
 
@@ -57,6 +59,7 @@ class Course:
     library: str = "opamp_tut"
     tutorial: str = ""
     students: list[tuple[str, str]] = field(default_factory=list)   # (user, full name)
+    pdk: str = "ihp-sg13g2"
 
     # --- names on the server ---------------------------------------------------------
 
@@ -104,6 +107,8 @@ class Course:
                 c.library = rest
             elif key == "tutorial":
                 c.tutorial = rest
+            elif key == "pdk":
+                c.pdk = rest
             elif key == "student":
                 user, _, full = rest.partition(" ")
                 c.students.append((user, full.strip()))
@@ -126,6 +131,8 @@ class Course:
                 f"library  {self.library}"]
         if self.tutorial:
             out.append(f"tutorial {self.tutorial}")
+        if self.pdk != DEFAULT_PDK:          # older servers do not know the keyword
+            out.append(f"pdk      {self.pdk:<22s} # fixed once the course is applied")
         out += [f"student  {u:<14s} {n}".rstrip() for u, n in self.students]
         return "\n".join(out) + "\n"
 
@@ -144,6 +151,10 @@ class Course:
             p.append(f"library name '{self.library}'")
         if not self.teachers:
             p.append("a course needs at least one teacher")
+        if not re.match(r"^[A-Za-z0-9][A-Za-z0-9._-]*$", self.pdk or ""):
+            p.append(f"PDK '{self.pdk}'")
+        if self.example != "none" and self.pdk != DEFAULT_PDK:
+            p.append(f"the tutorial's example is for IHP SG13G2 only: no example for a {self.pdk} course")
         for u in self.teachers + self.users():
             if not USER_RE.match(u):
                 p.append(f"'{u}' is not a valid user name")
@@ -239,9 +250,33 @@ def public_index() -> list[dict]:
     for ln in lines:
         parts = ln.split(None, 3)
         if len(parts) >= 3 and not ln.startswith("#"):
-            out.append({"id": parts[0], "state": parts[1], "access": parts[2],
-                        "title": parts[3] if len(parts) > 3 else parts[0]})
+            pdk, title = DEFAULT_PDK, parts[3] if len(parts) > 3 else ""
+            if title.startswith("pdk="):                   # indexes written since the PDK choice
+                first, _, title = title.partition(" ")
+                pdk = first[4:] or DEFAULT_PDK
+            out.append({"id": parts[0], "state": parts[1], "access": parts[2], "pdk": pdk,
+                        "title": title.strip() or parts[0]})
     return out
+
+
+def pdk_of(course_id: str) -> str:
+    """The course's PDK, from the public index (students cannot read the course)."""
+    for e in public_index():
+        if e["id"] == course_id:
+            return e["pdk"]
+    return DEFAULT_PDK
+
+
+def pdk_for_new_workspace(root: Path) -> str | None:
+    """If ``root`` is the workspace of one of my courses: that course's PDK."""
+    try:
+        target = Path(root).expanduser().resolve()
+    except OSError:
+        return None
+    for cid in config.courses():
+        if Path(workspace_of(cid, Path.home())).resolve() == target:
+            return pdk_of(cid)
+    return None
 
 
 def passwords(course_id: str) -> dict[str, str]:
@@ -266,8 +301,11 @@ def changes(old: Course | None, new: Course) -> list[str]:
                 f"teachers: {', '.join(new.teachers)}",
                 f"{len(new.students)} students (accounts that do not exist yet are created)",
                 f"teachers' access: {ACCESS.get(new.access, new.access)}",
-                f"example library: {EXAMPLE.get(new.example, new.example)}"]
+                f"example library: {EXAMPLE.get(new.example, new.example)}",
+                f"PDK: {new.pdk} (fixed from now on)"]
     out = []
+    if old.pdk != new.pdk:
+        out.append(f"PDK: {old.pdk} -> {new.pdk}: NOT POSSIBLE (a course's PDK is fixed: create a new course)")
     for attr, label in (("title", "title"), ("state", "state"), ("access", "teachers' access"),
                         ("example", "example library"), ("library", "library name"),
                         ("tutorial", "tutorial")):

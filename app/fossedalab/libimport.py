@@ -21,8 +21,8 @@ import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import config
-from .workspace import LIB_FILE, Workspace, check_name
+from . import config, pdks
+from .workspace import LIB_FILE, Workspace, check_name, pdk_of_file
 
 VIEW_SUFFIXES = (".sch", ".sym", ".gds", ".va", ".v", ".spice", ".md")
 _INST_RE = re.compile(r"^C \{([^/{}\s]+)/", re.M)
@@ -42,6 +42,11 @@ class Source:
     kind: str                       # "workspace" or "folder"
     libs: list[SourceLib]
     lib_file: Path | None = None    # the workspace's fossedalab.lib
+    pdk: str | None = None          # its PDK (a folder: the one its devices belong to, if any)
+
+    def other_pdk(self, ws: Workspace) -> str | None:
+        """The source's PDK when it is not the workspace's."""
+        return self.pdk if self.pdk and self.pdk != ws.pdk_name else None
 
 
 def _is_library(d: Path) -> bool:
@@ -74,6 +79,19 @@ def _source_lib(name: str, path: Path) -> SourceLib:
                      _uses(path) - {name} if path.is_dir() else set())
 
 
+def detect_pdk(libs: list[SourceLib]) -> str | None:
+    """The PDK whose device libraries these libraries instantiate (None: none / unknown)."""
+    used = set().union(*(l.uses for l in libs)) if libs else set()
+    for name in pdks.names():
+        try:
+            prefixes = {d.rstrip("/") for d in pdks.get(name).devices}
+        except (KeyError, ValueError):
+            continue
+        if used & prefixes:
+            return name
+    return None
+
+
 def scan(path: Path) -> Source:
     """What can be imported from ``path``."""
 
@@ -88,23 +106,28 @@ def scan(path: Path) -> Source:
     if lib_file is not None:
         ws = Workspace(lib_file.parent, readonly=True)
         libs = [_source_lib(lib.name, lib.path) for lib in ws.own_libraries()]
-        return Source(path, "workspace", libs, lib_file)
+        return Source(path, "workspace", libs, lib_file, pdk_of_file(lib_file))
     if not path.is_dir():
         raise FileNotFoundError(f"{path}: no such folder")
     if _is_library(path):
-        return Source(path, "folder", [_source_lib(path.name, path)])
+        libs = [_source_lib(path.name, path)]
+        return Source(path, "folder", libs, None, detect_pdk(libs))
     libs = [_source_lib(d.name, d) for d in sorted(path.iterdir())
             if d.is_dir() and not d.name.startswith(".") and _is_library(d)]
     if not libs:
         raise ValueError(f"{path} is neither a workspace nor holds libraries "
                          "(folders of <cell>/<cell>.sch, .sym, ...)")
-    return Source(path, "folder", libs)
+    return Source(path, "folder", libs, None, detect_pdk(libs))
 
 
 def problems(ws: Workspace, src: Source, picks: dict[str, str], how: str) -> list[str]:
     """What stops the import (empty: it can go ahead). ``picks``: source name -> name here."""
 
     out = []
+    other = src.other_pdk(ws)
+    if other and how != "copy":
+        return [f"the source is for {other} and this workspace for {ws.pdk_name}: "
+                "only a copy is possible (its devices must then be replaced)"]
     if how == "include":
         if src.lib_file is None:
             return ["only a workspace (with its fossedalab.lib) can be included"]
@@ -154,6 +177,28 @@ def shadowed(ws: Workspace, src: Source) -> list[str]:
     """Included libraries hidden by one of the same name here (e.g. work)."""
     here = {lib.name for lib in ws.libraries() if not lib.included}
     return [l.name for l in src.libs if l.name in here]
+
+
+def foreign_cells(ws: Workspace, libs: list[str]) -> dict[str, list[str]]:
+    """Cells of these libraries (in ``ws``) that instantiate another PDK's devices:
+    {library: [cell, ...]}."""
+
+    own = {d.rstrip("/") for d in ws.pdk.devices}
+    others = set()
+    for name in pdks.names():
+        if name != ws.pdk_name:
+            try:
+                others |= {d.rstrip("/") for d in pdks.get(name).devices}
+            except (KeyError, ValueError):
+                pass
+    others -= own
+    out: dict[str, list[str]] = {}
+    for lib in libs:
+        d = ws.library(lib).path
+        for cell in sorted(c.name for c in d.iterdir() if c.is_dir()):
+            if _uses(d / cell) & others:
+                out.setdefault(lib, []).append(cell)
+    return out
 
 
 def missing(ws: Workspace, src: Source, picks: dict[str, str]) -> dict[str, set[str]]:
@@ -221,10 +266,12 @@ def run(ws: Workspace, src: Source, picks: dict[str, str], how: str = "copy") ->
                 added.append(old)
         return added
     renames = {old: new for old, new in picks.items() if new != old}
+    skip = [".git", "__pycache__", "*.raw"]
+    if src.other_pdk(ws):
+        skip.append("*.gds")            # another PDK's layers: a layout must be drawn again
     for old, new in picks.items():
         dst = ws.root / "libs" / new
-        shutil.copytree(by_name[old].path, dst, symlinks=True,
-                        ignore=shutil.ignore_patterns(".git", "__pycache__", "*.raw"))
+        shutil.copytree(by_name[old].path, dst, symlinks=True, ignore=shutil.ignore_patterns(*skip))
         _rewrite(dst, renames)
         with ws.lib_file.open("a") as f:
             f.write(f"DEFINE {new} libs/{new}\n")
@@ -259,12 +306,12 @@ def outside_home(folder: Path) -> bool:
         return True
 
 
-def create_workspace(folder: Path) -> Workspace:
+def create_workspace(folder: Path, pdk: str | None = None) -> Workspace:
     errs = check_new_workspace(folder)
     if errs:
         raise ValueError("; ".join(errs))
     ws = Workspace(Path(folder).expanduser())
-    ws.init()
+    ws.init(pdk=pdk)
     return ws
 
 

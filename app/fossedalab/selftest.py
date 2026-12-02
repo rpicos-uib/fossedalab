@@ -67,7 +67,7 @@ def build_inverter(ws: Workspace, lib: str = "work") -> None:
     b.pin("iopin", 100, -100, "VSS")
     ws.view_path(lib, CELL, "schematic").write_text(b.text())
     templates.update_symbol(ws, lib, CELL)
-    gds = pdks.current().library_layout("sg13g2_stdcell")
+    gds = ws.pdk.library_layout("sg13g2_stdcell")
     templates.extract_gds_cell(gds, "sg13g2_inv_1", ws.view_path(lib, CELL, "layout"), CELL)
 
 
@@ -101,7 +101,7 @@ def run_selftest(where: Path | None = None) -> int:
     t0 = time.time()
     tmp = Path(tempfile.mkdtemp(prefix="fossedalab-selftest-", dir=where))
     ws = Workspace(tmp / "ws")
-    ws.init()
+    ws.init(pdk="ihp-sg13g2")          # the self-test is IHP's
     quiet = lambda _line: None  # noqa: E731
     print(f"FOSSEDAlab self-test in {tmp}\n\nTools:")
     ok = all(_tool_versions())

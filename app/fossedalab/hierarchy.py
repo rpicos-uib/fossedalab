@@ -22,7 +22,7 @@ def search_path(ws: Workspace) -> list[Path]:
         *ws.xschem_library_path(),
         devices / "devices",
         devices,
-        *pdks.current().symbol_dirs(),
+        *ws.pdk.symbol_dirs(),
     ]
 
 

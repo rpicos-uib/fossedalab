@@ -65,17 +65,17 @@ Echo = Callable[[str], None]
 # variations "mismatch" (device-to-device: offset, matching) and "process"
 # (wafer-to-wafer: Vth, mobility, Cox...).
 
-def families() -> list[pdks.Family]:
-    return pdks.current().families
+def families(pdk: pdks.Pdk | None = None) -> list[pdks.Family]:
+    return (pdk or pdks.current()).families
 
 
-def sections(family: str) -> list[str]:
-    f = pdks.current().family(family)
+def sections(family: str, pdk: pdks.Pdk | None = None) -> list[str]:
+    f = (pdk or pdks.current()).family(family)
     return f.sections if f else []
 
 
-def variations() -> list[str]:
-    return pdks.current().variations()
+def variations(pdk: pdks.Pdk | None = None) -> list[str]:
+    return (pdk or pdks.current()).variations()
 
 
 @dataclass
@@ -232,7 +232,7 @@ class Setup:
         sch = ws.view_path(lib, cell, "schematic")
         if sch.is_file():
             s.variables = scan_variables(sch.read_text(errors="replace"))
-        fams = families()
+        fams = families(ws.pdk)
         if fams:
             first = fams[0]
             s.corners = []
@@ -533,6 +533,7 @@ class RunSet:
 
 def base_netlist(ws: Workspace, lib: str, cell: str, setup: Setup, out_dir: Path,
                  echo: Echo | None = None) -> str:
+    pdks.use(ws)                 # run with the workspace's PDK
     sch = None
     if setup.schematic:
         sch = ws.cell_dir(lib, cell) / setup.schematic
@@ -639,6 +640,7 @@ def prepare(ws: Workspace, lib: str, cell: str, setup: Setup, kind: str, netlist
             echo: Echo | None = None, inputs: Inputs | None = None,
             corner: Corner | None = None) -> Plan:
     """Netlist the testbench (in ``netlist_dir``) and write every job's netlist."""
+    pdks.use(ws)                 # run with the workspace's PDK
 
     if kind not in ("corners", "montecarlo", "nominal", "sweep"):
         raise flows.FlowError(f"unknown analysis '{kind}' (use nominal, corners, montecarlo or sweep)")
