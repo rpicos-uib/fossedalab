@@ -13,7 +13,7 @@ import webbrowser
 from pathlib import Path
 from tkinter import messagebox, simpledialog, ttk
 
-from .. import __version__, config, flows, ipc, templates, tools
+from .. import __version__, config, flows, ipc, pdks, templates, tools
 from ..workspace import KIND_BY_NAME, VIEW_KINDS, Library, View, Workspace, fmt_time
 from . import sorting, style
 from .flow_window import FlowWindow
@@ -116,10 +116,10 @@ class MainWindow:
         mb.add_cascade(label="Tools", menu=t)
         t.add_command(label="xschem (schematics)", command=self._start_xschem)
         t.add_command(label="KLayout (layout)",
-                      command=lambda: tools.spawn(["klayout", "-e", "-n", config.KLAYOUT_TECH],
+                      command=lambda: tools.spawn(["klayout", "-e", "-n", pdks.current().klayout_tech],
                                                   cwd=self.ws.root, env=tools.ws_env(self.ws)))
         t.add_command(label="Magic (layout)",
-                      command=lambda: tools.spawn(["magic", "-d", "XR", "-rcfile", str(config.IHP_MAGICRC)],
+                      command=lambda: tools.spawn(["magic", "-d", "XR", "-rcfile", str(pdks.current().magicrc)],
                                                   cwd=self.ws.root))
         t.add_command(label="Terminal", command=lambda: tools.open_terminal(self.ws.root))
         t.add_separator()
@@ -143,7 +143,7 @@ class MainWindow:
             h.add_command(label="Tutorial", command=lambda: webbrowser.open(config.TUTORIAL_URL))
         h.add_command(label="Quick guide", command=self.quick_guide)
         h.add_command(label="About", command=lambda: messagebox.showinfo(
-            "FOSSEDAlab", f"FOSSEDAlab {__version__}\nIHP SG13G2 design manager\nPDK: {config.PDK_PATH}",
+            "FOSSEDAlab", f"FOSSEDAlab {__version__}\nIC design manager\nPDK: {pdks.current().title}\n{pdks.current().root}",
             parent=self.root))
 
     def _build(self) -> None:

@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from . import xschemfile
+from . import pdks, xschemfile
 from .workspace import Workspace
 
 
@@ -27,7 +27,7 @@ def create_view(ws: Workspace, lib: str, cell: str, kind: str) -> Path:
     elif kind == "layout":
         new_gds(path, cell)
     elif kind == "magic":
-        path.write_text(f"magic\ntech ihp-sg13g2\ntimestamp {int(time.time())}\n<< end >>\n")
+        path.write_text(f"magic\ntech {pdks.current().name}\ntimestamp {int(time.time())}\n<< end >>\n")
     elif kind == "veriloga":
         path.write_text(veriloga_template(cell, pins))
     elif kind == "verilog":
@@ -60,12 +60,11 @@ def update_symbol(ws: Workspace, lib: str, cell: str) -> Path:
 
 # --- testbenches ------------------------------------------------------------
 
-MODELS_BLOCK = ".lib cornerMOSlv.lib mos_tt\n"
 
 
 def create_testbench(ws: Workspace, lib: str, dut_cell: str, tb_cell: str | None = None) -> Path:
     """A new cell ``tb_<dut>`` whose schematic holds the DUT's symbol,
-    the IHP model library and an ngspice control block ready to edit."""
+    the PDK's model library and an ngspice control block ready to edit."""
 
     tb_cell = tb_cell or f"tb_{dut_cell}"
     dut_sym = ws.view_path(lib, dut_cell, "symbol")
@@ -92,7 +91,7 @@ def create_testbench(ws: Workspace, lib: str, dut_cell: str, tb_cell: str | None
           for i, (name, x1, y1, x2, y2) in enumerate(pins)],
         xschemfile.instance_line("devices/code_shown.sym", 0, -100, {
             "name": "MODEL", "only_toplevel": "true", "format": "tcleval( @value )",
-            "value": MODELS_BLOCK}),
+            "value": pdks.current().models + "\n"}),
         xschemfile.instance_line("devices/code_shown.sym", 0, -600, {
             "name": "NGSPICE", "only_toplevel": "true",
             "value": "\n.param temp=27\n.control\nsave all\nop\n"

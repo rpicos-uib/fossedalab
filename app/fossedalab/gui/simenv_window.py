@@ -510,7 +510,7 @@ class SimEnvWindow(tk.Toplevel):
         self.mc_jobs = tk.StringVar()
         for i, (label, var, widget) in enumerate((
                 ("Number of runs", self.mc_runs, "entry"),
-                ("Analysis variation", self.mc_var, list(simenv.VARIATIONS)),
+                ("Analysis variation", self.mc_var, simenv.variations()),
                 ("Starting run # (seed)", self.mc_seed, "entry"),
                 ("Parallel jobs", self.mc_jobs, "entry"))):
             ttk.Label(form, text=label).grid(row=i, column=0, sticky="w", pady=3, padx=(0, 10))
@@ -735,8 +735,8 @@ class SimEnvWindow(tk.Toplevel):
             en = tk.BooleanVar(value=corner.enabled)
             vars_["enabled"] = en
             ttk.Checkbutton(self.grid_frame, variable=en).grid(row=1, column=c)
-            for r, (key, choices) in enumerate((("mos", simenv.MOS_SECTIONS), ("cap", simenv.CAP_SECTIONS),
-                                                ("res", simenv.RES_SECTIONS)), start=2):
+            for r, (key, choices) in enumerate((("mos", simenv.sections("mos")), ("cap", simenv.sections("cap")),
+                                                ("res", simenv.sections("res"))), start=2):
                 v = tk.StringVar(value=getattr(corner, key))
                 vars_[key] = v
                 ttk.Combobox(self.grid_frame, textvariable=v, values=choices, width=9).grid(
@@ -1068,12 +1068,15 @@ class SimEnvWindow(tk.Toplevel):
         var = d.result["var"].strip()
         vals = d.result["values"].split() or [""]
         rows = []
-        for m in simenv.MOS_SECTIONS:
+        fams = simenv.families()
+        for m in fams[0].sections:
             for t in temps:
                 for v in vals:
-                    name = f"{m[4:]}_{t:g}C" + (f"_{v}V" if var and v else "")
-                    cap = {"mos_ff": "cap_bcs", "mos_ss": "cap_wcs"}.get(m, "cap_typ")
-                    rows.append(simenv.Corner(name, True, m, cap, "res_typ", t, {var: v} if var and v else {}))
+                    name = f"{fams[0].short(m)}_{t:g}C" + (f"_{v}V" if var and v else "")
+                    c = simenv.Corner(name, True, temp=t, vars={var: v} if var and v else {})
+                    for f in fams:
+                        setattr(c, f.name, m if f is fams[0] else f.with_.get(m, f.typical))
+                    rows.append(c)
         if messagebox.askyesno("FOSSEDAlab", f"Replace the corner table with {len(rows)} corners?", parent=self):
             if var and var not in self.setup.variables:
                 self.setup.variables[var] = vals[len(vals) // 2]

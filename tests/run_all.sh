@@ -10,6 +10,9 @@ fail=0
 echo "== the old name (FOSSLab): settings, workspaces, commands"
 python3 "$HERE/test_rename.py" > "$TMP/rename.txt" || fail=1
 grep -v '^PASS' "$TMP/rename.txt"
+echo "== PDK descriptions (share/pdks)"
+"$RUN" python3 "$HERE/test_pdks.py" > "$TMP/pdks.txt" || fail=1
+grep -v '^PASS' "$TMP/pdks.txt"
 echo "== self-test (tools + full IHP flow)"
 "$RUN" bash -c "cd $TMP && python3 -m fossedalab selftest --dir $TMP" || fail=1
 echo "== demo workspace"

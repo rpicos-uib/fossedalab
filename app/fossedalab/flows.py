@@ -22,7 +22,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from . import config, tools
+from . import config, pdks, tools
 from .workspace import Workspace
 
 Echo = Callable[[str], None]
@@ -271,12 +271,12 @@ def drc(ws: Workspace, lib: str, cell: str, density: bool = False, antenna: bool
         res.summary = str(e)
         return res.save()
     res.inputs = {"layout": str(gds)}
-    argv = [sys.executable, str(config.IHP_RUN_DRC), f"--path={gds}", f"--topcell={cell}",
-            f"--run_dir={d}"]
+    pdk = pdks.current()
+    argv = pdk.command("drc", gds=gds, cell=cell, out=d)
     if not density:
-        argv.append("--no_density")
+        argv += pdk.option("drc_no_density")
     if antenna:
-        argv.append("--antenna")
+        argv += pdk.option("drc_antenna")
     code = run(argv, d, log, echo, timeout=3600)
     dbs = sorted(d.glob("*.lyrdb"))
     if not dbs:
@@ -314,10 +314,7 @@ def lvs(ws: Workspace, lib: str, cell: str, echo: Echo | None = None) -> FlowRes
     cdl = d / f"{cell}.cdl"
     net.rename(cdl)
     res.inputs = {"layout": str(gds), "schematic_netlist": str(cdl)}
-    # Substrate/well taps (ptap1, ntap1) are not drawn in schematics: they only
-    # connect the bulk, so they are not extracted as devices.
-    argv = [sys.executable, str(config.IHP_RUN_LVS), f"--layout={gds}", f"--netlist={cdl}",
-            f"--topcell={cell}", f"--run_dir={d}", "--disable_tap_extraction"]
+    argv = pdks.current().command("lvs", gds=gds, cdl=cdl, cell=cell, out=d)
     code = run(argv, d, log, echo, timeout=3600)
     text = "\n".join(p.read_text(errors="replace") for p in d.glob("*.log"))
     extracted = d / f"{gds.stem}_extracted.cir"
@@ -365,7 +362,7 @@ def pex(ws: Workspace, lib: str, cell: str, cthresh: float = 0.0,
         f"ext2spice -p {{{d}}} -o {{{out}}}",
         "quit -noprompt",
     ]) + "\n")
-    code = run(["magic", "-dnull", "-noconsole", "-rcfile", str(config.IHP_MAGICRC), str(script)],
+    code = run(["magic", "-dnull", "-noconsole", "-rcfile", str(pdks.current().magicrc), str(script)],
                d, log, echo, timeout=3600)
     res.inputs = {"layout": str(gds)}
     if out.is_file():

@@ -59,6 +59,7 @@ fossedalab/
     project.py             projects: steps in order, outputs of some as inputs of others
     calculator.py          ngspice measurements from plain choices (the calculator)
     analyses.py            analyses as forms (-> .control block) and parametric sweeps
+    pdks.py                PDK descriptions (share/pdks/*.toml): paths, corners, DRC/LVS
     examples/              the tutorial's op-amp: generator (opamp.py), layout script
                            with IHP PCells (opamp_layout.py), Verilog-A models
     gui/                   Library Manager, Simulation Environment, Projects, hierarchy
@@ -66,6 +67,8 @@ fossedalab/
     integrations/          FOSSEDAlab menu for xschem (Tcl), KLayout cell selection
     selftest.py            every tool and the whole flow on a real IHP inverter
   share/klayout/pymacros/  FOSSEDAlab menu for KLayout
+  share/pdks/              one TOML file per PDK (docs/design-pdk.md)
+  docs/                    design notes
   install/                 SL7 install (install.sh, fossedalab.conf), fossedalab-course
                            (applies courses on the server: plain bash, any Linux)
   wordpress/               the tutorial plugin (build_zip.sh -> upload to WordPress)

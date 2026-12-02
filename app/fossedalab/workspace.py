@@ -35,7 +35,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import config
+from . import config, pdks
 
 LIB_FILE = "fossedalab.lib"
 NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -120,24 +120,19 @@ def check_name(name: str, what: str = "name") -> str:
 
 def _pdk_libraries() -> list[Library]:
     libs = []
-    xs = config.pdk("libs.tech", "xschem")
-    if (xs / "sg13g2_pr").is_dir():
-        libs.append(Library("sg13g2_pr", xs / "sg13g2_pr", readonly=True, flat=True,
-                            description="IHP SG13G2 primitive devices (transistors, R, C, ...)"))
-    sc = config.pdk("libs.ref", "sg13g2_stdcell")
-    if sc.is_dir():
-        libs.append(Library("sg13g2_stdcell", sc / "sym" / "xschem" if (sc / "sym" / "xschem").is_dir() else sc / "sch",
-                            readonly=True, flat=True,
-                            extra_dirs=(sc / "sch" / "xschem", sc / "sch"),
-                            layout_file=sc / "gds" / "sg13g2_stdcell.gds",
-                            description="IHP SG13G2 standard cells (logic gates)"))
+    plibs = pdks.current().libraries()
+    for pl in plibs:
+        if not pl.examples:
+            libs.append(Library(pl.name, pl.dir, readonly=True, flat=True, extra_dirs=pl.extra_dirs,
+                                layout_file=pl.layout, description=pl.about))
     devices = config.TOOLS / "xschem" / "share" / "xschem" / "xschem_library" / "devices"
     if devices.is_dir():
         libs.append(Library("devices", devices, readonly=True, flat=True,
                             description="xschem generic devices: sources, ground, pins, code blocks"))
-    if (xs / "sg13g2_tests").is_dir():
-        libs.append(Library("sg13g2_tests", xs / "sg13g2_tests", readonly=True, flat=True,
-                            description="IHP example testbenches (read only: copy a cell to edit it)"))
+    for pl in plibs:
+        if pl.examples:
+            libs.append(Library(pl.name, pl.dir, readonly=True, flat=True, extra_dirs=pl.extra_dirs,
+                                layout_file=pl.layout, description=pl.about))
     return libs
 
 

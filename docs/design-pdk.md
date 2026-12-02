@@ -1,0 +1,293 @@
+# Design: several PDKs in FOSSEDAlab
+
+Status: proposal (2026-12-02), agreed in outline. Nothing below is implemented yet.
+
+## What students and teachers should be able to do
+
+* Start a **new workspace for another PDK** (sky130A, gf180mcuD,
+  ihp-sg13cmos5l, ...) and use the whole flow in it: schematic, simulation
+  environment (corners, Monte Carlo, sweeps), layout, DRC, LVS, PEX.
+* Have several workspaces and switch between them.
+* **Import libraries** from another workspace, or from any folder, browsing for
+  them. This is also how a design moves to another PDK: create a new workspace
+  for that PDK and import the libraries into it.
+* A teacher can **add a PDK** that FOSSEDAlab does not know yet (any open_pdks
+  style tree) with a wizard that detects most of it, and say which PDK a course
+  uses.
+
+IHP SG13G2 stays the default: an existing workspace keeps working without
+changes.
+
+## The model: one PDK per workspace, fixed when it is created
+
+A workspace (the folder with `fossedalab.lib`, its libraries, `sim/`,
+`verif/`) is the design project. Its PDK is chosen when it is created and
+written in the first line of `fossedalab.lib`:
+
+```
+PDK sky130A
+DEFINE work      libs/work
+DEFINE inv130    libs/inv130
+INCLUDE /home/teacher/course/fossedalab.lib
+```
+
+Rules:
+
+1. **The PDK is fixed.** The program offers no way to change it. To use another
+   PDK, the user creates a new workspace and imports the libraries. A file
+   without a `PDK` line is an IHP SG13G2 workspace, so every existing workspace
+   means what it meant before.
+2. The PDK's read-only device libraries (`sky130_fd_pr`, standard cells,
+   example testbenches) appear in the Library Manager under "PDK sky130A
+   (read only)", as the IHP ones do now. Only that PDK's libraries are there.
+3. Everything in the workspace runs with its PDK: xschem, ngspice, KLayout,
+   magic. One workspace, one PDK means one set of settings per process, as now.
+4. An `INCLUDE`d file whose `PDK` line names another PDK is not loaded. The
+   Library Manager shows it as "other PDK (sky130A), not used".
+5. **Courses:** a course fixes its PDK, and its students' course workspaces get
+   it when they are created.
+
+Note on the word: FOSSEDAlab's "Projects" are chains of simulations (the op-amp
+characterisation). The thing that has a PDK is the **workspace**. The program
+says "workspace" everywhere so the two are not confused.
+
+## Workspaces: new, open, recent
+
+New items in the *File* menu:
+
+* **New workspace...**: a dialog with
+  * Name.
+  * Folder: `~/fossedalab-<name>` by default, with *Browse...*. The name must not
+    be one of a course's.
+  * **PDK:** a list of the known PDKs, each with what it supports. The selected
+    one is shown read-only afterwards.
+  * *Import libraries after creating it*: a checkbox that opens the import
+    dialog below.
+* **Open workspace...**: browse to a folder that has a `fossedalab.lib`.
+* **Recent workspaces:** a submenu with the last ones opened. It is remembered
+  in the preferences, and the last one used opens at start-up.
+
+The title bar and the status line show the workspace name and its PDK. The
+default workspace `~/fossedalab` and the course workspaces stay as they are.
+
+## Importing libraries (Library > Import libraries...)
+
+1. **Source:**
+   * *From a workspace...*: browse to its folder or its `fossedalab.lib`, or
+     pick one from the recent list.
+   * *From a folder...*: a library folder (`<cell>/<cell>.sch|.sym|.gds...`) or a
+     folder that holds several.
+2. **The source's libraries** in a checklist. For each one:
+   * how many cells it has;
+   * the PDK it uses, read from the source's `PDK` line or detected from the
+     device symbols its schematics use (`sg13g2_pr/...`, `sky130_fd_pr/...`);
+   * whether its name is already taken here (the user can rename it).
+3. **How:**
+   * *Copy* (the default): an independent copy under `libs/`.
+   * *Link*: a `DEFINE` to the original folder. Changes are shared with the
+     source, and the library is read-only if the user can't write there.
+   * *Include the whole file* (`INCLUDE`): for a teacher's shared libraries.
+4. **When the PDKs differ:**
+   * Copy is the only option, and the dialog says the cells' devices belong to
+     the other PDK and must be replaced.
+   * After the import, the cells with foreign devices are listed with a
+     "Wrong PDK" mark, and the hierarchy check (Check) names each device to
+     replace.
+   * A **device replacement** helper is a later step: a table mapping, for
+     example, `sg13g2_pr/sg13_lv_nmos` to `sky130_fd_pr/nfet_01v8`, with W/L
+     scaled by a factor. It is applied to the schematics of the imported
+     libraries.
+   * Layouts (GDS) of another PDK are never copied (different layers); the
+     dialog says so.
+   * Simulation setups, Verilog-A models, notes and SPICE views are copied.
+
+Same as a command:
+
+```
+fossedalab lib import ~/fossedalab/fossedalab.lib opamp_tut [--as opamp130] [--link]
+fossedalab lib import ~/old_designs/filters
+```
+
+## The PDK description file
+
+One TOML file per PDK. Python 3.12 in the image reads TOML without extra
+packages, and teachers can edit TOML by hand. Paths are relative to the PDK
+folder (`$PDK_ROOT/<name>`, the open_pdks layout:
+`libs.tech/<tool>`, `libs.ref/<library>/<format>`).
+
+Example for sky130A, with values read from the 2026.07 image:
+
+```toml
+name   = "sky130A"
+title  = "SkyWater SKY130 (130 nm)"
+root   = "$PDK_ROOT/sky130A"
+vdd    = 1.8
+std_cells = "sky130_fd_sc_hd"         # STD_CELL_LIBRARY
+env    = { }                           # extra variables (gf180mcuD: GF_PDK_OPTION = "D")
+devices = ["sky130_fd_pr/"]            # symbol prefixes: used to detect a library's PDK
+
+[xschem]
+rc = "libs.tech/xschem/xschemrc"
+libraries = [
+  { name = "sky130_fd_pr",    dir = "libs.tech/xschem/sky130_fd_pr",   about = "Primitive devices" },
+  { name = "sky130_stdcells", dir = "libs.tech/xschem/sky130_stdcells", about = "Standard cells (symbols)",
+    layout = "libs.ref/sky130_fd_sc_hd/gds/sky130_fd_sc_hd.gds" },
+  { name = "sky130_tests",    dir = "libs.tech/xschem/sky130_tests",   about = "Example testbenches", examples = true },
+]
+
+[ngspice]
+init_dir = "libs.tech/ngspice"         # SPICE_USERINIT_DIR
+# Line a new testbench gets (the Simulation Environment changes the section).
+models = ".lib {root}/libs.tech/combined/sky130.lib.spice tt"
+
+# One family per model file whose section the corners choose.
+[[ngspice.family]]
+name     = "mos"
+lib      = 'sky130\.lib\.spice'        # regex on the .lib line
+sections = ["tt", "ss", "ff", "sf", "fs"]
+typical  = "tt"
+# Monte Carlo: section for each kind of variation ({s} = the corner's section)
+montecarlo = { mismatch = "{s}_mm", process = "mc", both = "mc" }
+
+[klayout]
+tech = "sky130A"                       # the .lyt name, for the layout editor
+# {gds} {cell} {cdl} {out}: filled in by the flow. Reports are read from
+# KLayout's .lyrdb / .lvsdb files, the same for every PDK.
+drc = "klayout -b -r {root}/libs.tech/klayout/drc/sky130A_mr.drc -rd input={gds} -rd topcell={cell} -rd report={out}/drc.lyrdb"
+lvs = "python3 {root}/libs.tech/klayout/lvs/run_lvs.py --layout={gds} --netlist={cdl} --top_lvl={cell} --run_dir={out}"
+
+[magic]
+rc = "libs.tech/magic/sky130A.magicrc"  # PEX and the magic layout editor
+```
+
+The IHP file says the same things FOSSEDAlab now hardcodes: three families
+(`cornerMOS(lv|hv).lib` with `mos_tt...`, `cornerCAP.lib`, `cornerRES.lib`),
+the Monte Carlo suffixes `_mismatch`/`_stat`, and `run_drc.py`/`run_lvs.py`.
+Writing it first, and checking that every test still gives the same numbers,
+proves the format.
+
+Where they live, first found wins:
+
+| Place | Who writes it |
+|---|---|
+| `~/.config/fossedalab/pdks/*.toml` | the user (trying a PDK out) |
+| `<course>/pdks/*.toml` | the course's teachers |
+| `/etc/fossedalab/pdks/*.toml` | the administrator |
+| `$PREFIX/share/pdks/*.toml` | shipped: ihp-sg13g2, ihp-sg13cmos5l, sky130A, gf180mcuD |
+
+A folder under `$PDK_ROOT` with no description gets a **detected** one: the
+xschemrc, the magicrc, the `.lyt` and the `.lib` sections are found by name.
+DRC and LVS stay "not set up" until someone writes the commands. Such a PDK
+can be used for schematics and simulation straight away.
+
+## How a tool runs with the workspace's PDK
+
+Everything runs in the same container: every PDK is already in the image.
+Each process started for the workspace gets the variables `sak-pdk` would set,
+taken from the description:
+
+```
+PDK, PDKPATH, SPICE_USERINIT_DIR, KLAYOUT_PATH, STD_CELL_LIBRARY, + env
+```
+
+* **xschem:** the workspace's generated `.fossedalab/xschemrc` sources its PDK's
+  xschemrc instead of IHP's. Nothing else changes.
+* **ngspice:**
+  * Jobs run with the PDK's `SPICE_USERINIT_DIR`.
+  * Corners and Monte Carlo replace sections using the PDK's families instead
+    of the IHP regexes (`simenv.set_section`).
+  * The Simulation Environment's corner columns and Monte Carlo choices come
+    from the PDK.
+  * New testbenches get the PDK's `models` line.
+* **KLayout:**
+  * `KLAYOUT_PATH` and `-t <tech>` come from the PDK.
+  * DRC and LVS run the PDK's command templates.
+  * Their reports are parsed as now.
+* **magic (PEX):** the PDK's magicrc.
+
+`runtime/container-env.sh` sets `PDK` once at start-up. It will take the PDK
+from the workspace being opened, so a terminal opened from FOSSEDAlab is set up
+for it too.
+
+In code, `config.PDK`/`config.pdk()`/`IHP_*` become a `Pdk` object (new
+`pdks.py`):
+
+```python
+ws.pdk                           # pdks.get(<the PDK line>, default "ihp-sg13g2")
+ws.pdk.path("libs.tech", "xschem")
+ws.pdk.env()                     # variables for a subprocess
+ws.pdk.libraries()               # read-only Library objects (was _pdk_libraries)
+ws.pdk.family_for(lib_line)      # corner families
+pdks.detect_library(lib)         # which PDK a library's schematics use
+```
+
+## Other user interface
+
+* **Help > PDKs:** for each known PDK, which parts are set up:
+
+  | PDK | Schematic | Simulation | Corners/MC | Layout | DRC | LVS | PEX |
+  |---|---|---|---|---|---|---|---|
+  | ihp-sg13g2 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+  | sky130A | ✓ | ✓ | ✓ | ✓ | (to test) | (to test) | (to test) |
+
+  Each mark comes from a check, `fossedalab selftest --pdk sky130A`. The check
+  builds an inverter from the PDK's devices, simulates it at every corner, and
+  runs DRC and LVS on one of the PDK's standard cells. The same table appears
+  in *New workspace*.
+* **Tools > Add a PDK... (the "new PDK" interface):** a wizard in four steps.
+  1. **Folder:** pick a folder under `$PDK_ROOT`, or anywhere else, in the
+     open_pdks layout.
+  2. **What was found:** xschemrc, device libraries, model `.lib` files with their
+     sections, `.lyt`, DRC/LVS decks, magicrc, standard cells. Each comes with a
+     field to correct it.
+  3. **Corners:** the sections read from the chosen model file. The user picks
+     which ones are corners and which are Monte Carlo.
+  4. **Test:** runs the selftest above and shows the table row. **Save** writes
+     the TOML file (for me / for the course / for the system).
+* **Course settings:** the course's PDK, chosen when the course is created and
+  fixed afterwards, like a workspace's.
+
+## Command line
+
+```
+fossedalab pdk list                         # known PDKs and what each supports
+fossedalab pdk show sky130A                 # the resolved description
+fossedalab pdk detect /foss/pdks/X          # writes a first description to stdout
+fossedalab ws new ~/fossedalab-inv130 --pdk sky130A
+fossedalab -w ~/fossedalab-inv130 ...       # any command, in that workspace
+fossedalab lib import SOURCE [LIB...] [--as NAME] [--link]
+fossedalab selftest --pdk sky130A
+```
+
+## Plan, in steps that each leave everything working
+
+1. **`Pdk` object and IHP description.** Replace every hardcoded IHP path and
+   regex with the object loaded from `ihp-sg13g2.toml`. The whole test suite and
+   the tutorial numbers must stay identical.
+2. **Workspaces and import, still IHP only.** These are useful even before
+   there is a second PDK:
+   * *New / Open / Recent workspace*.
+   * `fossedalab -w`.
+   * *Import libraries* (copy, link, include) with browsing.
+3. **The PDK of a workspace.** The `PDK` line, `ws.pdk`, the environment of each
+   process, the xschem rc, the Library Manager's PDK node, *New workspace* with
+   PDK, the course PDK, and the "other PDK" checks in import and INCLUDE.
+4. **Simulation per PDK.** Families and Monte Carlo from the description; the
+   sky130A and gf180mcuD files; an inverter testbench for each at every corner.
+5. **DRC/LVS/PEX per PDK.** Command templates; selftest `--pdk`; the
+   *Help > PDKs* table.
+6. **Adding a PDK and moving a design.** `pdk detect`, the wizard, the device
+   replacement helper, tutorial chapters ("Several workspaces", "Using another
+   PDK") and reference rows.
+
+sky130A goes first in steps 4–5. It is the PDK with the most outside material
+for students, and the one the student's question was most likely about.
+
+## Not in scope
+
+* Installing PDKs (ciel/volare): the image already has four. A PDK outside the
+  image works if its folder is bound into the container (`FOSSEDALAB_BINDS`).
+* Mixing PDKs inside one workspace or one simulation (multi-die, chiplets).
+* Changing a workspace's PDK in place.
+* The commercial 0.35 µm process (under NDA): a description could be written
+  locally, but none is shipped.

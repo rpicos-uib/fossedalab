@@ -1,0 +1,209 @@
+"""PDK descriptions: what FOSSEDAlab needs to know about a PDK, read from a
+TOML file (see docs/design-pdk.md and share/pdks/ihp-sg13g2.toml).
+
+Files are looked up, first found wins, in
+    ~/.config/fossedalab/pdks/   /etc/fossedalab/pdks/   <prefix>/share/pdks/
+    and the share/pdks/ shipped next to this code.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import shlex
+import sys
+import tomllib
+from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
+
+from . import config
+
+DEFAULT = "ihp-sg13g2"
+
+
+SHIPPED = Path(__file__).resolve().parents[2] / "share" / "pdks"   # next to the code
+
+
+def search_dirs() -> list[Path]:
+    dirs = [Path.home() / ".config" / "fossedalab" / "pdks",
+            Path("/etc/fossedalab/pdks"),
+            config.PREFIX / "share" / "pdks",
+            SHIPPED]
+    return list(dict.fromkeys(dirs))
+
+
+@dataclass
+class Family:
+    """A model file whose section a corner chooses (IHP: mos, cap, res)."""
+
+    name: str
+    label: str
+    lib: str                      # regex matching the file name on the .lib line
+    file: str                     # file name for a .lib line FOSSEDAlab adds
+    sections: list[str]
+    montecarlo: dict[str, str] = field(default_factory=dict)
+    with_: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def typical(self) -> str:
+        return self.sections[0] if self.sections else ""
+
+    def short(self, section: str) -> str:
+        """``mos_tt`` -> ``tt`` (for corner names)."""
+        return section.removeprefix(self.name + "_")
+
+
+@dataclass
+class PdkLibrary:
+    name: str
+    dir: Path
+    about: str = ""
+    extra_dirs: tuple[Path, ...] = ()
+    layout: Path | None = None
+    examples: bool = False
+
+
+class Pdk:
+    def __init__(self, data: dict, source: Path | None = None):
+        self.data = data
+        self.source = source
+        self.name: str = data["name"]
+        self.title: str = data.get("title", self.name)
+        root = os.path.expandvars(data.get("root", f"$PDK_ROOT/{self.name}")
+                                  .replace("$PDK_ROOT", str(config.PDK_ROOT)))
+        self.root = Path(root).expanduser()
+        self.vdd = float(data.get("vdd", 0) or 0)
+        self.std_cells: str = data.get("std_cells", "")
+        self.devices: list[str] = list(data.get("devices", []))
+        self.env_extra: dict[str, str] = {k: str(v) for k, v in data.get("env", {}).items()}
+        ng = data.get("ngspice", {})
+        self.models: str = ng.get("models", "")
+        self.families = [Family(f["name"], f.get("label", f["name"]), f["lib"], f.get("file", ""),
+                                list(f.get("sections", [])), dict(f.get("montecarlo", {})),
+                                dict(f.get("with", {})))
+                         for f in ng.get("family", [])]
+
+    def __repr__(self) -> str:
+        return f"Pdk({self.name!r}, {str(self.root)!r})"
+
+    # --- paths -------------------------------------------------------------
+
+    def path(self, *parts: str) -> Path:
+        return self.root.joinpath(*parts)
+
+    def _get(self, section: str, key: str, default=None):
+        return self.data.get(section, {}).get(key, default)
+
+    def _file(self, section: str, key: str) -> Path | None:
+        rel = self._get(section, key)
+        return self.path(rel) if rel else None
+
+    @property
+    def xschemrc(self) -> Path | None:
+        return self._file("xschem", "rc")
+
+    @property
+    def magicrc(self) -> Path | None:
+        return self._file("magic", "rc")
+
+    @property
+    def klayout_tech(self) -> str:
+        return self._get("klayout", "tech", "")
+
+    @property
+    def spice_init_dir(self) -> Path | None:
+        return self._file("ngspice", "init_dir")
+
+    def symbol_dirs(self) -> list[Path]:
+        return [self.path(p) for p in self._get("xschem", "symbol_dirs", [])]
+
+    def libraries(self) -> list[PdkLibrary]:
+        out = []
+        for lib in self._get("xschem", "library", []):
+            dirs = lib["dir"] if isinstance(lib["dir"], list) else [lib["dir"]]
+            found = next((self.path(d) for d in dirs if self.path(d).is_dir()), None)
+            if found is None:
+                continue
+            out.append(PdkLibrary(lib["name"], found, lib.get("about", ""),
+                                  tuple(self.path(d) for d in lib.get("extra_dirs", [])),
+                                  self.path(lib["layout"]) if lib.get("layout") else None,
+                                  bool(lib.get("examples", False))))
+        return out
+
+    def library_layout(self, name: str) -> Path | None:
+        return next((l.layout for l in self.libraries() if l.name == name), None)
+
+    # --- corners -------------------------------------------------------------
+
+    def family(self, name: str) -> Family | None:
+        return next((f for f in self.families if f.name == name), None)
+
+    def variations(self) -> list[str]:
+        """Kinds of Monte Carlo variation every family supports."""
+        if not self.families:
+            return []
+        names = list(self.families[0].montecarlo)
+        return [n for n in names if all(n in f.montecarlo for f in self.families)]
+
+    # --- commands ------------------------------------------------------------
+
+    def command(self, key: str, **values: object) -> list[str]:
+        """The [klayout] ``drc``/``lvs`` command, its placeholders filled in."""
+
+        template = self._get("klayout", key)
+        if not template:
+            raise KeyError(f"the {self.name} description has no {key} command")
+        values = {"root": self.root, "python": sys.executable, **values}
+        return [tok.format(**{k: str(v) for k, v in values.items()}) for tok in shlex.split(template)]
+
+    def option(self, key: str) -> list[str]:
+        return shlex.split(self._get("klayout", key, "") or "")
+
+    def env(self) -> dict[str, str]:
+        """What sak-pdk would set for this PDK."""
+
+        env = {"PDK_ROOT": str(self.root.parent), "PDK": self.name, "PDKPATH": str(self.root)}
+        if self.spice_init_dir:
+            env["SPICE_USERINIT_DIR"] = str(self.spice_init_dir)
+        if self.std_cells:
+            env["STD_CELL_LIBRARY"] = self.std_cells
+        env.update(self.env_extra)
+        return env
+
+
+def _files() -> dict[str, Path]:
+    found: dict[str, Path] = {}
+    for d in reversed(search_dirs()):          # later (more personal) dirs win
+        if d.is_dir():
+            for f in sorted(d.glob("*.toml")):
+                found[f.stem] = f
+    return found
+
+
+def names() -> list[str]:
+    return sorted(_files())
+
+
+@lru_cache(maxsize=None)
+def get(name: str) -> Pdk:
+    f = _files().get(name)
+    if f is None:
+        raise KeyError(f"unknown PDK '{name}' (no {name}.toml in "
+                       + ", ".join(str(d) for d in search_dirs()) + ")")
+    try:
+        data = tomllib.loads(f.read_text())
+    except (OSError, tomllib.TOMLDecodeError) as e:
+        raise ValueError(f"{f}: {e}") from e
+    data.setdefault("name", name)
+    return Pdk(data, f)
+
+
+def current() -> Pdk:
+    """The PDK FOSSEDAlab works with (one per workspace in a later step)."""
+    return get(config.PDK if config.PDK in _files() else DEFAULT)
+
+
+def section_re(family: Family) -> re.Pattern:
+    """``.lib <path/>file <section>``: group 1 is everything before the section."""
+    return re.compile(r"(^\s*\.lib\s+\S*" + family.lib + r"\s+)(\S+)", re.M | re.I)

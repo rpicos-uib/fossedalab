@@ -1,0 +1,82 @@
+# FOSSEDAlab description of a PDK (see docs/design-pdk.md).
+# Paths are relative to `root`, a folder in the open_pdks layout
+# (libs.tech/<tool>, libs.ref/<library>/<format>). In commands,
+# {root} {python} {gds} {cell} {cdl} {out} are filled in by FOSSEDAlab.
+
+name  = "ihp-sg13g2"
+title = "IHP SG13G2 (130 nm SiGe BiCMOS)"
+root  = "$PDK_ROOT/ihp-sg13g2"
+vdd   = 1.2
+std_cells = "sg13g2_stdcell"
+devices = ["sg13g2_pr/"]              # symbol prefixes of the PDK's devices
+
+[xschem]
+rc = "libs.tech/xschem/xschemrc"
+# Where the hierarchy browser looks for symbols, after the workspace's libraries.
+symbol_dirs = ["libs.tech/xschem", "libs.tech/xschem/sg13g2_pr",
+               "libs.ref/sg13g2_stdcell/sym/xschem"]
+
+# Read-only libraries shown in the Library Manager. `dir`: the first that exists.
+[[xschem.library]]
+name  = "sg13g2_pr"
+dir   = ["libs.tech/xschem/sg13g2_pr"]
+about = "IHP SG13G2 primitive devices (transistors, R, C, ...)"
+
+[[xschem.library]]
+name  = "sg13g2_stdcell"
+dir   = ["libs.ref/sg13g2_stdcell/sym/xschem", "libs.ref/sg13g2_stdcell/sch"]
+extra_dirs = ["libs.ref/sg13g2_stdcell/sch/xschem", "libs.ref/sg13g2_stdcell/sch"]
+layout = "libs.ref/sg13g2_stdcell/gds/sg13g2_stdcell.gds"
+about = "IHP SG13G2 standard cells (logic gates)"
+
+[[xschem.library]]
+name  = "sg13g2_tests"
+dir   = ["libs.tech/xschem/sg13g2_tests"]
+about = "IHP example testbenches (read only: copy a cell to edit it)"
+examples = true
+
+[ngspice]
+init_dir = "libs.tech/ngspice"
+# The model line a new testbench gets (the corners change its section).
+models = ".lib cornerMOSlv.lib mos_tt"
+
+# Model files whose section a corner chooses. The first family is in every
+# testbench; the others are changed only when the testbench uses them.
+# montecarlo: the section for each kind of variation ({section} = the corner's).
+[[ngspice.family]]
+name     = "mos"
+label    = "MOS"
+lib      = 'cornerMOS(?:lv|hv)\.lib'
+file     = "cornerMOSlv.lib"
+sections = ["mos_tt", "mos_ss", "mos_ff", "mos_sf", "mos_fs"]
+montecarlo = { mismatch = "{section}_mismatch", process = "{section}_stat" }
+
+[[ngspice.family]]
+name     = "cap"
+label    = "Capacitors"
+lib      = 'cornerCAP\.lib'
+file     = "cornerCAP.lib"
+sections = ["cap_typ", "cap_bcs", "cap_wcs"]
+montecarlo = { mismatch = "{section}_mismatch", process = "{section}_stat" }
+# The section that goes with each MOS corner when corners are generated.
+with = { mos_ff = "cap_bcs", mos_ss = "cap_wcs" }
+
+[[ngspice.family]]
+name     = "res"
+label    = "Resistors"
+lib      = 'cornerRES\.lib'
+file     = "cornerRES.lib"
+sections = ["res_typ", "res_bcs", "res_wcs"]
+montecarlo = { mismatch = "{section}_mismatch", process = "res_stat" }
+
+[klayout]
+tech = "sg13g2"
+drc  = "{python} {root}/libs.tech/klayout/tech/drc/run_drc.py --path={gds} --topcell={cell} --run_dir={out}"
+drc_no_density = "--no_density"
+drc_antenna    = "--antenna"
+# Substrate/well taps (ptap1, ntap1) are not drawn in schematics: they only
+# connect the bulk, so they are not extracted as devices.
+lvs  = "{python} {root}/libs.tech/klayout/tech/lvs/run_lvs.py --layout={gds} --netlist={cdl} --topcell={cell} --run_dir={out} --disable_tap_extraction"
+
+[magic]
+rc = "libs.tech/magic/ihp-sg13g2.magicrc"

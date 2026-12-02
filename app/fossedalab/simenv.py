@@ -55,19 +55,27 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from . import analyses as an, flows, views
+from . import analyses as an, flows, pdks, views
 from .workspace import Workspace
 
 Echo = Callable[[str], None]
 
-MOS_SECTIONS = ["mos_tt", "mos_ss", "mos_ff", "mos_sf", "mos_fs"]
-CAP_SECTIONS = ["cap_typ", "cap_bcs", "cap_wcs"]
-RES_SECTIONS = ["res_typ", "res_bcs", "res_wcs"]
-VARIATIONS = {
-    # what Monte Carlo varies -> how each model section is renamed
-    "mismatch": "{section}_mismatch",   # device-to-device (local): offset, matching
-    "process": "{section}_stat",        # wafer-to-wafer (global): Vth, mobility, Cox...
-}
+# The model sections a corner chooses and the Monte Carlo variations come from
+# the PDK description (share/pdks/<pdk>.toml). For IHP: families mos, cap, res;
+# variations "mismatch" (device-to-device: offset, matching) and "process"
+# (wafer-to-wafer: Vth, mobility, Cox...).
+
+def families() -> list[pdks.Family]:
+    return pdks.current().families
+
+
+def sections(family: str) -> list[str]:
+    f = pdks.current().family(family)
+    return f.sections if f else []
+
+
+def variations() -> list[str]:
+    return pdks.current().variations()
 
 
 @dataclass
@@ -224,8 +232,15 @@ class Setup:
         sch = ws.view_path(lib, cell, "schematic")
         if sch.is_file():
             s.variables = scan_variables(sch.read_text(errors="replace"))
-        s.corners = [Corner(f"{m[4:]}_{t}", True, m, "cap_typ", "res_typ", t)
-                     for m in MOS_SECTIONS for t in (27,)]
+        fams = families()
+        if fams:
+            first = fams[0]
+            s.corners = []
+            for sec in first.sections:
+                c = Corner(f"{first.short(sec)}_27", True, temp=27)
+                for f in fams:
+                    setattr(c, f.name, sec if f is first else f.typical)
+                s.corners.append(c)
         return s
 
     def save(self, ws: Workspace, lib: str, cell: str, name: str | None = None) -> Path:
@@ -296,11 +311,12 @@ def _insert_before_control(text: str, lines: str) -> str:
 
 
 def set_section(text: str, family: str, section: str) -> str:
-    """``.lib cornerMOSlv.lib mos_tt`` -> ``... <section>`` (family: MOS, CAP, RES)."""
+    """``.lib cornerMOSlv.lib mos_tt`` -> ``... <section>`` (family: one of the PDK's, e.g. mos)."""
 
-    lib = {"mos": r"cornerMOS(?:lv|hv)\.lib", "cap": r"cornerCAP\.lib", "res": r"cornerRES\.lib"}[family]
-    return re.sub(r"(^\s*\.lib\s+\S*" + lib + r"\s+)(\S+)", lambda m: m.group(1) + section,
-                  text, flags=re.M | re.I)
+    f = pdks.current().family(family)
+    if f is None:
+        return text
+    return pdks.section_re(f).sub(lambda m: m.group(1) + section, text)
 
 
 def ensure_section(text: str, family: str, section: str) -> str:
@@ -310,10 +326,11 @@ def ensure_section(text: str, family: str, section: str) -> str:
     new = set_section(text, family, section)
     if new != text or re.search(section, text):
         return new
-    if family == "mos":
+    fams = families()
+    f = pdks.current().family(family)
+    if f is None or f is fams[0] or not f.file:
         return new
-    fname = {"cap": "cornerCAP.lib", "res": "cornerRES.lib"}[family]
-    return _insert_before_control(text, f".lib {fname} {section}\n")
+    return _insert_before_control(text, f".lib {f.file} {section}\n")
 
 
 WAVE_FILE = "fossedalab_wave.txt"
@@ -350,17 +367,15 @@ def job_netlist(base: str, corner: Corner, variables: dict[str, str],
     vars_.update(extra or {})
     for name, value in vars_.items():
         text = set_param(text, name, value)
-    mos, cap, res = corner.mos, corner.cap, corner.res
-    if variation:
-        fmt = VARIATIONS[variation]
-        # IHP names: mos_tt_mismatch / mos_tt_stat, cap_typ_mismatch / cap_typ_stat,
-        # res_typ_mismatch / res_stat
-        mos = fmt.format(section=mos)
-        cap = fmt.format(section=cap)
-        res = "res_stat" if variation == "process" else fmt.format(section=res)
-    text = set_section(text, "mos", mos)
-    text = ensure_section(text, "cap", cap) if re.search(r"cornerCAP", base, re.I) else text
-    text = ensure_section(text, "res", res) if re.search(r"cornerRES", base, re.I) else text
+    for i, f in enumerate(families()):
+        section = getattr(corner, f.name, "") or f.typical
+        if variation:
+            # IHP: mos_tt_mismatch / mos_tt_stat, cap_typ_mismatch / cap_typ_stat, res_stat
+            section = f.montecarlo[variation].format(section=section)
+        if i == 0:
+            text = set_section(text, f.name, section)
+        elif re.search(f.lib, base, re.I):
+            text = ensure_section(text, f.name, section)
     text = re.sub(r"^\s*\.param\s+temp\s*=\s*\S+", f".param temp={corner.temp}", text, flags=re.M | re.I)
     extra = f".option temp={corner.temp}\n"
     if seed is not None:
@@ -647,8 +662,8 @@ def prepare(ws: Workspace, lib: str, cell: str, setup: Setup, kind: str, netlist
         if not todo:
             raise flows.FlowError("no corner is enabled")
     elif kind == "montecarlo":
-        if mc.variation not in VARIATIONS:
-            raise flows.FlowError(f"unknown variation '{mc.variation}' (use {', '.join(VARIATIONS)})")
+        if mc.variation not in variations():
+            raise flows.FlowError(f"unknown variation '{mc.variation}' (use {', '.join(variations())})")
         plan.variation = mc.variation
         todo = [(f"run{i + 1:04d}", corner or Corner("nominal"), mc.seed + i) for i in range(mc.runs)]
     else:

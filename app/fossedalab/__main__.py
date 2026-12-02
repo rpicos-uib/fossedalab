@@ -589,7 +589,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_target(s)
     s.add_argument("--setup", help="a named setup (default: the default one)")
     s.add_argument("-n", "--runs", type=int)
-    s.add_argument("--variation", choices=list(simenv.VARIATIONS))
+    s.add_argument("--variation", choices=simenv.variations())
     s.add_argument("--seed", type=int)
     s.set_defaults(func=cmd_sweep)
 

@@ -12,20 +12,17 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import config, xschemfile
+from . import config, pdks, xschemfile
 from .workspace import Workspace
 
 
 def search_path(ws: Workspace) -> list[Path]:
-    xs = config.pdk("libs.tech", "xschem")
     devices = config.TOOLS / "xschem" / "share" / "xschem" / "xschem_library"
     return [
         *ws.xschem_library_path(),
         devices / "devices",
         devices,
-        xs,
-        xs / "sg13g2_pr",
-        config.pdk("libs.ref", "sg13g2_stdcell", "sym", "xschem"),
+        *pdks.current().symbol_dirs(),
     ]
 
 

@@ -27,9 +27,6 @@ def renamed(new: Path, old_name: str = "") -> Path:
 STUDENT_GROUP = os.environ.get("FOSSEDALAB_STUDENT_GROUP", "fossedalab")
 WS_NAME = os.environ.get("FOSSEDALAB_WS_NAME") or "fossedalab"     # renamed() finds ~/fosslab
 
-KLAYOUT_TECH = "sg13g2"
-
-
 def prefs() -> dict:
     """Per-user preferences of the GUI (~/.config/fossedalab/gui.json)."""
 
@@ -123,14 +120,3 @@ def student_workspace(course: str, home: Path) -> Path:
         return renamed(home / WS_NAME)          # single-course setup
     from .course import workspace_of
     return workspace_of(course, home)
-
-
-# PDK paths used by the flows.
-def pdk(*parts: str) -> Path:
-    return PDK_PATH.joinpath(*parts)
-
-
-IHP_XSCHEMRC = pdk("libs.tech", "xschem", "xschemrc")
-IHP_MAGICRC = pdk("libs.tech", "magic", f"{PDK}.magicrc")
-IHP_RUN_DRC = pdk("libs.tech", "klayout", "tech", "drc", "run_drc.py")
-IHP_RUN_LVS = pdk("libs.tech", "klayout", "tech", "lvs", "run_lvs.py")

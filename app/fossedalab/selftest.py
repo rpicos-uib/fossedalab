@@ -15,7 +15,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from . import config, flows, hierarchy, templates, xschemfile
+from . import config, flows, pdks, hierarchy, templates, xschemfile
 from .workspace import Workspace
 
 CELL = "inv"
@@ -67,7 +67,7 @@ def build_inverter(ws: Workspace, lib: str = "work") -> None:
     b.pin("iopin", 100, -100, "VSS")
     ws.view_path(lib, CELL, "schematic").write_text(b.text())
     templates.update_symbol(ws, lib, CELL)
-    gds = config.pdk("libs.ref", "sg13g2_stdcell", "gds", "sg13g2_stdcell.gds")
+    gds = pdks.current().library_layout("sg13g2_stdcell")
     templates.extract_gds_cell(gds, "sg13g2_inv_1", ws.view_path(lib, CELL, "layout"), CELL)
 
 
