@@ -66,6 +66,12 @@ exec 3>$TMP/display4; Xvfb -displayfd 3 -screen 0 1400x900x24 -nolisten tcp >/de
 sleep 2; rc=0; DISPLAY=:\$(cat $TMP/display4) python3 $HERE/test_simenv_helper.py \$W $TMP/helper_shots > $TMP/helper.txt 2>&1 || rc=1
 kill \$XP; grep -E '^(FAIL|ALL PASS)|FAILED' $TMP/helper.txt; exit \$rc" || { echo "FAIL analyses and sweeps"; fail=1; }
 
+echo "== several workspaces, importing libraries (Python, command line and Tk)"
+"$RUN" bash -c "
+exec 3>$TMP/display5; Xvfb -displayfd 3 -screen 0 1400x900x24 -nolisten tcp >/dev/null 2>&1 & XP=\$!
+sleep 2; rc=0; DISPLAY=:\$(cat $TMP/display5) timeout 300 python3 $HERE/test_workspaces.py $TMP/workspaces > $TMP/workspaces.txt 2>&1 || rc=1
+kill \$XP; grep -E '^(FAIL|ALL PASS)|FAILED|Traceback' $TMP/workspaces.txt; exit \$rc" || { echo "FAIL workspaces"; fail=1; }
+
 if command -v podman >/dev/null && [ "${FOSSEDALAB_SKIP_ROOT_TESTS:-}" != 1 ]; then
     echo "== courses on the server side (root, in throwaway CentOS 7 / Rocky 9 / Ubuntu containers)"
     bash "$HERE/test_courses.sh" | grep -v '^PASS' || fail=1

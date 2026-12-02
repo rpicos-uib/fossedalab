@@ -67,14 +67,36 @@ def current_course() -> str | None:
     return last if last in cs else cs[0]
 
 
+def last_workspace() -> Path | None:
+    """The workspace open when the GUI was last used (File > Open/New/Recent),
+    if it still exists. A course's workspace counts only while the course is
+    one of the user's: a course that ended does not come back."""
+
+    last = prefs().get("workspace")
+    if not last:
+        return None
+    p = Path(last)
+    if not any((p / n).is_file() for n in ("fossedalab.lib", "fosslab.lib")):
+        return None
+    for name in ("fossedalab", "fosslab"):
+        if p.parent == Path.home() and p.name.startswith(name + "-"):
+            if p.name[len(name) + 1:] not in courses():
+                return None
+    return p
+
+
 def default_workspace() -> Path:
     """A workspace given explicitly (-w, or by the program that started us)
-    wins; then the student's current course; then ~/fossedalab."""
+    wins; then the last one opened; then the student's current course;
+    then ~/fossedalab."""
 
     env = os.environ.get("FOSSEDALAB_WORKSPACE")
     explicit = os.environ.get("FOSSEDALAB_WORKSPACE_SET") == "1" or os.environ.get("FOSSEDALAB_FROM_TOOL") == "1"
     if env and explicit:
         return Path(env).expanduser()
+    last = last_workspace()
+    if last:
+        return last
     c = current_course()
     if c:
         from .course import workspace_of

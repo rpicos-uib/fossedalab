@@ -61,7 +61,12 @@ def ensure_user_xschemrc(ws: Workspace) -> None:
     line = f"source {_tcl_brace(generated)}  ;# added by FOSSEDAlab\n"
     if user_rc.exists():
         text = user_rc.read_text(errors="replace")
+        if text == line:
+            return
         if "added by FOSSEDAlab" in text:
+            # ours: follow the workspace now open, unless the user added lines
+            if all("added by FOSSEDAlab" in ln for ln in text.splitlines() if ln.strip()):
+                user_rc.write_text(line)
             return
         if not text.startswith("#### xschemrc system configuration file"):
             return  # the user's own file

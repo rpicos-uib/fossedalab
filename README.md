@@ -60,6 +60,8 @@ fossedalab/
     calculator.py          ngspice measurements from plain choices (the calculator)
     analyses.py            analyses as forms (-> .control block) and parametric sweeps
     pdks.py                PDK descriptions (share/pdks/*.toml): paths, corners, DRC/LVS
+    libimport.py           several workspaces (recent, last opened) and importing libraries
+                           (copy with renaming, link, include)
     examples/              the tutorial's op-amp: generator (opamp.py), layout script
                            with IHP PCells (opamp_layout.py), Verilog-A models
     gui/                   Library Manager, Simulation Environment, Projects, hierarchy

@@ -1,6 +1,6 @@
 # Design: several PDKs in FOSSEDAlab
 
-Status: proposal (2026-12-02), agreed in outline. Nothing below is implemented yet.
+Status: agreed (2026-12-02). Done: step 1 (IHP description), step 2 (workspaces, import).
 
 ## What students and teachers should be able to do
 
@@ -57,8 +57,8 @@ New items in the *File* menu:
 
 * **New workspace...**: a dialog with
   * Name.
-  * Folder: `~/fossedalab-<name>` by default, with *Browse...*. The name must not
-    be one of a course's.
+  * Folder: `~/fossedalab-workspaces/<name>` by default, with *Browse...*. (Not
+    `~/fossedalab-<name>`: that is how course workspaces are named.)
   * **PDK:** a list of the known PDKs, each with what it supports. The selected
     one is shown read-only afterwards.
   * *Import libraries after creating it*: a checkbox that opens the import
@@ -104,8 +104,8 @@ default workspace `~/fossedalab` and the course workspaces stay as they are.
 Same as a command:
 
 ```
-fossedalab lib import ~/fossedalab/fossedalab.lib opamp_tut [--as opamp130] [--link]
-fossedalab lib import ~/old_designs/filters
+fossedalab import-lib ~/fossedalab opamp_tut [--as opamp130] [--link | --include]
+fossedalab import-lib ~/old_designs/filters --list
 ```
 
 ## The PDK description file
@@ -253,9 +253,9 @@ pdks.detect_library(lib)         # which PDK a library's schematics use
 fossedalab pdk list                         # known PDKs and what each supports
 fossedalab pdk show sky130A                 # the resolved description
 fossedalab pdk detect /foss/pdks/X          # writes a first description to stdout
-fossedalab ws new ~/fossedalab-inv130 --pdk sky130A
-fossedalab -w ~/fossedalab-inv130 ...       # any command, in that workspace
-fossedalab lib import SOURCE [LIB...] [--as NAME] [--link]
+fossedalab -w ~/fossedalab-workspaces/inv130 init --pdk sky130A
+fossedalab -w ~/fossedalab-workspaces/inv130 ...   # any command, in that workspace
+fossedalab import-lib SOURCE [LIB...] [--as NAME] [--link | --include]
 fossedalab selftest --pdk sky130A
 ```
 

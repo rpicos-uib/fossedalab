@@ -86,6 +86,33 @@ def cmd_new_lib(ws: Workspace, args) -> int:
     return 0
 
 
+def cmd_import_lib(ws: Workspace, args) -> int:
+    from . import libimport
+    src = libimport.scan(Path(args.source))
+    names = [l.name for l in src.libs]
+    if args.list:
+        print(f"{src.kind}: {src.path}")
+        for l in src.libs:
+            uses = f"   uses {', '.join(sorted(l.uses))}" if l.uses else ""
+            print(f"  {l.name:20s} {l.cells:4d} cells   {l.path}{uses}")
+        return 0
+    how = "include" if args.include else "link" if args.link else "copy"
+    chosen = args.libs or ([] if how == "include" else names)
+    unknown = [n for n in chosen if n not in names]
+    if unknown:
+        raise ValueError(f"no library {', '.join(unknown)} in {src.path} (it has: {', '.join(names)})")
+    if args.as_ and len(chosen) != 1:
+        raise ValueError("--as needs exactly one library")
+    picks = {n: (args.as_ if args.as_ else n) for n in chosen}
+    for lib, need in libimport.missing(ws, src, picks).items():
+        print(f"warning: {lib} uses {', '.join(sorted(need))}, not imported", file=sys.stderr)
+    added = libimport.run(ws, src, picks, how)
+    print(f"{how}: " + ", ".join(added))
+    tools.xschem_setup(ws)
+    _notify_refresh()
+    return 0
+
+
 def cmd_new_cell(ws: Workspace, args) -> int:
     ws.new_cell(args.lib, args.cell)
     for kind in [k for k in (args.views or "").split(",") if k]:
@@ -515,6 +542,17 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("name")
     s.add_argument("--path", help="library folder (its name must be the library name)")
     s.set_defaults(func=cmd_new_lib)
+
+    s = sub.add_parser("import-lib", help="import libraries from another workspace or a folder")
+    s.add_argument("source", help="a workspace (folder or its fossedalab.lib), a library folder, "
+                   "or a folder holding libraries")
+    s.add_argument("libs", nargs="*", help="which (default: all of them)")
+    s.add_argument("--as", dest="as_", metavar="NAME", help="name here of the one library copied")
+    g = s.add_mutually_exclusive_group()
+    g.add_argument("--link", action="store_true", help="use the original folder (shared) instead of a copy")
+    g.add_argument("--include", action="store_true", help="INCLUDE the source workspace's fossedalab.lib")
+    s.add_argument("--list", action="store_true", help="only list what the source has")
+    s.set_defaults(func=cmd_import_lib)
 
     s = sub.add_parser("new-cell", help="new cell")
     s.add_argument("lib")

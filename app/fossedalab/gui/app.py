@@ -85,7 +85,13 @@ class MainWindow:
         self.root.config(menu=mb)
         f = tk.Menu(mb)
         mb.add_cascade(label="File", menu=f)
+        f.add_command(label="New workspace...", command=self.new_workspace)
+        f.add_command(label="Open workspace...", command=self.open_workspace_dialog)
+        self.recent_menu = tk.Menu(f, postcommand=self._fill_recent_menu)
+        f.add_cascade(label="Recent workspaces", menu=self.recent_menu)
+        f.add_separator()
         f.add_command(label="New library...", command=self.new_library)
+        f.add_command(label="Import libraries...", command=self.import_libraries)
         f.add_command(label="New cell...", command=self.new_cell, accelerator="Ctrl+N")
         f.add_separator()
         f.add_command(label="Open terminal in workspace", command=lambda: tools.open_terminal(self.ws.root))
@@ -460,6 +466,85 @@ class MainWindow:
             return
         self.refresh_libraries(select=name)
 
+    # --- workspaces and importing libraries ------------------------------------------------
+
+    def _fill_recent_menu(self) -> None:
+        from .. import libimport
+        m = self.recent_menu
+        m.delete(0, "end")
+        recent = [p for p in libimport.recent() if p != self.home_ws.root]
+        for p in recent:
+            m.add_command(label=_short(p), command=lambda p=p: self.open_workspace(p))
+        if not recent:
+            m.add_command(label="(none yet)", state="disabled")
+
+    def open_workspace(self, root: Path) -> bool:
+        """Work in another workspace (File > Open / New / Recent)."""
+        from .. import libimport
+        ws = Workspace(Path(root))
+        if not ws.exists():
+            messagebox.showerror("FOSSEDAlab", f"{_short(ws.root)} is not a workspace "
+                                 "(it has no fossedalab.lib).", parent=self.root)
+            return False
+        if self.supervisor and self.student:
+            self.switch_student(MY_WS)
+        try:
+            tools.xschem_setup(ws)
+            tools.ensure_user_xschemrc(ws)
+        except OSError as e:
+            messagebox.showerror("FOSSEDAlab", f"Cannot use {_short(ws.root)}: {e}", parent=self.root)
+            return False
+        libimport.remember(ws)
+        self.home_ws = self.ws = ws
+        self.ws_label.configure(text=_short(ws.root))
+        self.refresh_all()
+        self._info(f"Workspace {_short(ws.root)}")
+        return True
+
+    def open_workspace_dialog(self) -> None:
+        from tkinter import filedialog
+        d = filedialog.askdirectory(parent=self.root, title="Open workspace (a folder with fossedalab.lib)",
+                                    initialdir=str(self.ws.root.parent), mustexist=True)
+        if d:
+            self.open_workspace(Path(d))
+
+    def new_workspace(self) -> None:
+        from .. import libimport
+        from .workspace_dialogs import NewWorkspaceDialog
+        res = NewWorkspaceDialog(self.root).run()
+        if not res:
+            return
+        folder, import_after = res
+        old = self.ws.root
+        try:
+            ws = libimport.create_workspace(folder)
+        except (OSError, ValueError) as e:
+            messagebox.showerror("FOSSEDAlab", str(e), parent=self.root)
+            return
+        if self.open_workspace(ws.root) and import_after:
+            self.import_libraries(start=old)
+
+    def import_libraries(self, start: Path | None = None) -> None:
+        from .. import libimport
+        from .workspace_dialogs import ImportDialog
+        if self.ws.readonly:
+            return
+        dlg = ImportDialog(self.root, self.ws, libimport.recent())
+        if start is not None:
+            dlg.load(start)
+        res = dlg.run()
+        if not res:
+            return
+        src, picks, how = res
+        try:
+            added = libimport.run(self.ws, src, picks, how)
+            tools.xschem_setup(self.ws)
+        except (OSError, ValueError, PermissionError) as e:
+            messagebox.showerror("FOSSEDAlab", str(e), parent=self.root)
+            return
+        self.refresh_libraries(select=added[0] if added else None)
+        self._info(f"Imported ({how}): {', '.join(added)}")
+
     def new_cell(self) -> None:
         lib = self.current_lib()
         if lib is None or not self._writable(lib):
@@ -796,6 +881,8 @@ class MainWindow:
         m = tk.Menu(self.root)
         m.add_command(label="New library...", command=self.new_library,
                       state="disabled" if self.ws.readonly else "normal")
+        m.add_command(label="Import libraries...", command=self.import_libraries,
+                      state="disabled" if self.ws.readonly else "normal")
         if lib:
             ro = "disabled" if (lib.readonly or self.ws.readonly) else "normal"
             m.add_command(label=f"New cell in {lib.name}...", command=self.new_cell, state=ro)
@@ -858,6 +945,8 @@ class MainWindow:
                 return
         tools.xschem_setup(ws)
         config.save_pref("course", cid)
+        from .. import libimport
+        libimport.remember(ws)
         self.home_ws = self.ws = ws
         self.ws_label.configure(text=_short(ws.root))
         self.refresh_all()
