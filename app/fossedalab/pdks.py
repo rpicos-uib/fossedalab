@@ -142,11 +142,9 @@ class Pdk:
         return next((f for f in self.families if f.name == name), None)
 
     def variations(self) -> list[str]:
-        """Kinds of Monte Carlo variation every family supports."""
-        if not self.families:
-            return []
-        names = list(self.families[0].montecarlo)
-        return [n for n in names if all(n in f.montecarlo for f in self.families)]
+        """Kinds of Monte Carlo variation: those of the main family (the transistors).
+        A family without one keeps its corner's section in that variation."""
+        return list(self.families[0].montecarlo) if self.families else []
 
     # --- commands ------------------------------------------------------------
 
@@ -165,7 +163,8 @@ class Pdk:
     def env(self) -> dict[str, str]:
         """What sak-pdk would set for this PDK."""
 
-        env = {"PDK_ROOT": str(self.root.parent), "PDK": self.name, "PDKPATH": str(self.root)}
+        # PDK is the folder's name, not the description's: the PDK's own files use $PDK_ROOT/$PDK
+        env = {"PDK_ROOT": str(self.root.parent), "PDK": self.root.name, "PDKPATH": str(self.root)}
         if self.spice_init_dir:
             env["SPICE_USERINIT_DIR"] = str(self.spice_init_dir)
         if self.std_cells:

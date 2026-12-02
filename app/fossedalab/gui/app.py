@@ -129,6 +129,9 @@ class MainWindow:
                                                   cwd=self.ws.root, env=tools.ws_env(self.ws)))
         t.add_command(label="Terminal", command=lambda: tools.open_terminal(self.ws.root))
         t.add_separator()
+        t.add_command(label="Add a PDK...", command=self.add_pdk)
+        t.add_command(label="Replace devices of another PDK...", command=self.replace_devices)
+        t.add_separator()
         t.add_command(label="Run self-test (all tools and flows)", command=self.selftest)
         t.add_command(label="Retake tutorial screenshots...", command=self.open_shots)
         t.add_separator()
@@ -559,11 +562,8 @@ class MainWindow:
         if src.other_pdk(self.ws) and how == "copy":
             bad = libimport.foreign_cells(self.ws, added)
             if bad:
-                lines = [f"{lib}: {', '.join(cells)}" for lib, cells in bad.items()]
-                messagebox.showinfo(
-                    "FOSSEDAlab", f"These cells use {src.pdk} devices. Replace them with "
-                    f"{self.ws.pdk_name} devices (and draw their layouts again):\n\n" + "\n".join(lines),
-                    parent=self.root)
+                # their transistors can be swapped for this PDK's right away; layouts are drawn again
+                self.replace_devices(list(bad))
 
     def new_cell(self) -> None:
         lib = self.current_lib()
@@ -1029,6 +1029,25 @@ class MainWindow:
         from .supervisor import RosterWindow
 
         RosterWindow(self.root, self.home_ws, on_open=self.switch_student, course=self.course)
+
+    def add_pdk(self) -> None:
+        from .addpdk_window import AddPdkWindow
+        AddPdkWindow(self.root)
+
+    def replace_devices(self, libs: list[str] | None = None) -> None:
+        from .replace_dialog import ReplaceDialog
+        if self.ws.readonly:
+            return
+        if libs is None:
+            lib = self.current_lib()
+            if lib is None or lib.readonly:
+                messagebox.showinfo("FOSSEDAlab", "Select one of your libraries first.", parent=self.root)
+                return
+            libs = [lib.name]
+        dlg = ReplaceDialog(self.root, self.ws, libs)
+        dlg.grab_set()
+        self.root.wait_window(dlg)
+        self.refresh_all()
 
     def show_pdks(self) -> None:
         from .pdks_window import PdksWindow

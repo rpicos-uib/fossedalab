@@ -1,0 +1,47 @@
+<p>Everything so far used one PDK, IHP SG13G2. FOSSEDAlab also knows <strong>SkyWater SKY130</strong>, <strong>GlobalFoundries GF180MCU</strong> and IHP's CMOS-only <strong>SG13CMOS5L</strong> (all four are in the tools' image), and it can be taught any other PDK laid out the open_pdks way. This chapter shows how a design changes PDK, and how a teacher adds one.</p>
+
+<h3>1. One PDK per workspace</h3>
+<p>A <strong>workspace</strong> (the folder with your libraries: <code>~/fossedalab</code>) has one PDK, chosen when it is created and fixed from then on. Its name is on the window, next to the workspace: <em>Workspace: ~/fossedalab · PDK ihp-sg13g2</em>. Everything in the workspace uses it: the device libraries under <em>PDK … (read only)</em>, the models of every simulation, the corners and Monte Carlo of the Simulation Environment, KLayout's technology, the DRC and LVS rules, Magic's extraction. A schematic cannot mix two PDKs (their models and rules cannot be used together), so FOSSEDAlab never has to guess which one a cell belongs to.</p>
+<p>To use another PDK, make another workspace: <em>File &gt; New workspace...</em>. Give it a name; the folder is <code>~/fossedalab-workspaces/&lt;name&gt;</code> unless you choose another; and pick the PDK. The list says what each PDK has set up.</p>
+<figure><img src="{{img}}/ws_new_pdk.png" alt="The New workspace dialog with a PDK chosen"><figcaption><em>File &gt; New workspace</em>: a workspace <code>inv130</code> for SKY130.</figcaption></figure>
+<p>Switch between workspaces with <em>File &gt; Recent workspaces</em> (or <em>Open workspace...</em> for any folder with a <code>fossedalab.lib</code>). FOSSEDAlab opens the last one you used. In a course, your course's workspace has the PDK your teacher chose for the course.</p>
+<div class="fl-note">On the command line: <code>fossedalab -w ~/fossedalab-workspaces/inv130 init --pdk sky130A</code> creates it; <code>-w</code> works with every command. <code>fossedalab pdks</code> lists the PDKs.</div>
+
+<h3>2. Bringing libraries from another workspace</h3>
+<p><em>File &gt; Import libraries...</em> (also in the right-click menu of the library list) takes libraries from another workspace, or from any folder of libraries. Pick the source with <em>Workspace...</em> or <em>Folder...</em> (or from the list of recent workspaces), tick the libraries you want, and choose how:</p>
+<table>
+<tr><th>How</th><th>What you get</th><th>When</th></tr>
+<tr><td><strong>Copy</strong></td><td>an independent copy in this workspace. You can give it another name: the schematics that use it, and the views of your simulation setups, follow.</td><td>almost always</td></tr>
+<tr><td><strong>Link</strong></td><td>the original folder, used from here: a change in one workspace is a change in the other</td><td>your own library, shared by two workspaces of the same PDK</td></tr>
+<tr><td><strong>Include</strong></td><td>the whole source workspace, read only</td><td>a library your teacher shares</td></tr>
+</table>
+<p>The dialog warns when a library uses another one you are not importing (its instances would be missing): import that one too.</p>
+
+<h3>3. Moving a design to another PDK</h3>
+<p>Say your op-amp is in IHP and you want it in SKY130. Create the SKY130 workspace and import its library (copy) from your IHP workspace. Only a copy is possible between PDKs, and the layouts are left out: another PDK has other layers, so a layout is drawn again. The schematics come as they are, with IHP's transistors in them, and FOSSEDAlab offers to replace them right away (later: <em>Tools &gt; Replace devices of another PDK...</em>).</p>
+<figure><img src="{{img}}/replace_applied.png" alt="The Replace devices dialog after applying"><figcaption>IHP's devices in the imported library, and what replaces them in SKY130. The resistor is left for you.</figcaption></figure>
+<p>For every transistor of the old PDK it proposes the new PDK's transistor of the same type, and multiplies W and L by the ratio of the two PDKs' minimum lengths (0.15 µm / 0.13 µm = 1.15 here): a 2.6 µm / 0.26 µm IHP transistor becomes 3 µm / 0.3 µm in SKY130, written the way SKY130 writes sizes. Fingers and multipliers stay. Change any proposal before <em>Apply</em> (<em>Preview</em> shows what would change). Other devices (resistors, capacitors, diodes) have no obvious twin: replace those yourself, then re-check the design: the bias, the sizes, the specs. The new PDK is a new process, and the op-amp will not behave exactly as it did.</p>
+<div class="fl-note">On the command line: <code>fossedalab import-lib ~/fossedalab opamp_tut --as opamp130</code>, then <code>fossedalab replace-devices opamp130 --dry-run</code> (and without <code>--dry-run</code>).</div>
+
+<h3>4. What works with each PDK</h3>
+<p><em>Help &gt; PDKs...</em> lists the PDKs FOSSEDAlab knows and, for each, the result of its last <strong>self-test</strong>: an inverter whose schematic is made of the PDK's transistors and whose layout is the PDK's own standard-cell inverter, taken through every flow. <em>Test the selected PDK</em> runs it again (a few minutes for SKY130).</p>
+<figure><img src="{{img}}/help_pdks.png" alt="Help, PDKs"><figcaption>The four PDKs of the image. GF180MCU has no Monte Carlo yet (the dash): its models' statistics give no spread in ngspice.</figcaption></figure>
+<table>
+<tr><th>PDK</th><th>Inverter delay, schematic (tt)</th><th>Corners ss / ff</th><th>Post-layout</th></tr>
+<tr><td>IHP SG13G2 (1.2 V)</td><td>19.0 ps</td><td>22.3 / 15.9 ps</td><td>21.4 ps</td></tr>
+<tr><td>SKY130 (1.8 V)</td><td>15.7 ps</td><td>18.6 / 12.7 ps</td><td>18.0 ps</td></tr>
+<tr><td>GF180MCU (5 V cells)</td><td>25.0 ps</td><td>31.6 / 19.9 ps</td><td>35.0 ps</td></tr>
+</table>
+<p>The same check from a terminal: <code>fossedalab selftest --pdk sky130A</code>.</p>
+
+<h3>5. For teachers: adding a PDK</h3>
+<p>FOSSEDAlab learns a PDK from a <strong>description</strong>: a short text file (<code>share/pdks/&lt;name&gt;.toml</code>) that says where its xschem settings, device libraries, models and corners, KLayout technology, DRC and LVS rules and Magic settings are. <em>Tools &gt; Add a PDK...</em> writes one for you, in four steps:</p>
+<ol>
+<li><strong>Folder</strong>: the PDK's folder (open_pdks layout: <code>libs.tech/&lt;tool&gt;</code>, <code>libs.ref/&lt;library&gt;</code>); PDKs in the image that FOSSEDAlab does not know yet are offered. Give it a name and a title.</li>
+<li><strong>Found</strong>: what FOSSEDAlab read from it, and what to check.
+<figure><img src="{{img}}/addpdk_found.png" alt="Add a PDK, what was found"><figcaption>What was found in a PDK folder: models and corners, Monte Carlo, layout technology, DRC and LVS rules, extraction, and the standard-cell inverter for the self-test.</figcaption></figure></li>
+<li><strong>Description</strong>: the description itself, to correct anything wrong (<code>share/pdks/ihp-sg13g2.toml</code> explains every line).</li>
+<li><strong>Save and test</strong>: save it for you (<code>~/.config/fossedalab/pdks</code>), or also get the command that installs it for everybody on the server (<code>/etc/fossedalab/pdks</code>, with sudo); then run the self-test.</li>
+</ol>
+<p>Pointed at the PDKs of the image as if they were new, it finds what the hand-written descriptions say: the self-test of IHP SG13G2, SG13CMOS5L and SKY130 passes as it is. For GF180MCU one line is needed: a lone standard cell breaks two rules meant for whole layouts (the distance to a well tap), which the self-test is told to waive (<code>drc_waive</code>). From a terminal: <code>fossedalab pdk-detect /foss/pdks/&lt;folder&gt; --save</code>.</p>
+<div class="fl-note">A PDK outside the image must be visible to the tools: put it under your home, or ask the administrator to add its folder to <code>FOSSEDALAB_BINDS</code>. A course fixes its students' PDK when it is created (<em>Courses &gt; New course</em>, page <em>Course</em>); the tutorial's op-amp example is for IHP SG13G2 only.</div>

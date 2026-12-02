@@ -412,7 +412,7 @@ def job_netlist(base: str, corner: Corner, variables: dict[str, str],
     for i, f in enumerate(families()):
         section = corner.section(f)
         extra_sec = ""
-        if variation:
+        if variation and variation in f.montecarlo:
             # IHP: mos_tt_mismatch / mos_tt_stat, cap_typ_mismatch / cap_typ_stat, res_stat;
             # "+name": load section name too (gf180: + statistical)
             mc = f.montecarlo[variation].format(section=section)

@@ -128,6 +128,51 @@ def cmd_import_lib(ws: Workspace, args) -> int:
     return 0
 
 
+def cmd_pdk_detect(ws: Workspace, args) -> int:
+    from . import pdkdetect, pdks
+    found = pdkdetect.detect(Path(args.folder), name=args.name)
+    text = pdkdetect.to_toml(found)
+    if not args.save:
+        print(text, end="")
+        return 0
+    name = found.data["name"]
+    if name in pdks.names():
+        raise ValueError(f"FOSSEDAlab already knows a PDK called {name}: use --name")
+    d = pdks.search_dirs()[0]
+    d.mkdir(parents=True, exist_ok=True)
+    (d / f"{name}.toml").write_text(text)
+    print(f"saved {d / (name + '.toml')}: check it, then run  fossedalab selftest --pdk {name}")
+    for n in found.notes:
+        print(f"  - {n}")
+    return 0
+
+
+def cmd_replace_devices(ws: Workspace, args) -> int:
+    from . import replace
+    uses = replace.scan(ws, args.libs)
+    if not uses:
+        print("no device of another PDK in " + ", ".join(args.libs))
+        return 0
+    rules = {r.old: r for r in replace.propose(ws, uses)}
+    for item in args.map or []:
+        old, _, new = item.partition("=")
+        if old not in rules:
+            raise ValueError(f"{old} is not used in these libraries")
+        rules[old].new = new
+    if args.scale is not None:
+        for r in rules.values():
+            r.scale = args.scale
+    for u in uses:
+        r = rules[u.symbol]
+        print(f"{u.symbol:36s} x{u.count:<3d} -> {r.new or '(by hand)'}" + (f"  scale {r.scale:g}" if r.new else ""))
+    report = replace.apply(ws, args.libs, list(rules.values()), dry_run=args.dry_run)
+    print(("would change:" if args.dry_run else "changed:") + f" {len(report)} devices")
+    for line in report:
+        print("  " + line)
+    _notify_refresh()
+    return 0
+
+
 def cmd_new_cell(ws: Workspace, args) -> int:
     ws.new_cell(args.lib, args.cell)
     for kind in [k for k in (args.views or "").split(",") if k]:
@@ -551,6 +596,17 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--pdk", help="its PDK, fixed from then on (default ihp-sg13g2; see: fossedalab pdks)")
     s.set_defaults(func=cmd_init)
     sub.add_parser("pdks", help="the PDKs FOSSEDAlab knows").set_defaults(func=cmd_pdks)
+    s = sub.add_parser("pdk-detect", help="describe a PDK folder (open_pdks layout) FOSSEDAlab does not know")
+    s.add_argument("folder")
+    s.add_argument("--name", help="its name in FOSSEDAlab (default: the folder's)")
+    s.add_argument("--save", action="store_true", help="save it in ~/.config/fossedalab/pdks (default: print it)")
+    s.set_defaults(func=cmd_pdk_detect)
+    s = sub.add_parser("replace-devices", help="replace another PDK's devices in libraries imported from it")
+    s.add_argument("libs", nargs="+")
+    s.add_argument("--map", action="append", metavar="OLD=NEW", help="e.g. sg13g2_pr/rppd.sym=sky130_fd_pr/res_high_po.sym")
+    s.add_argument("--scale", type=float, help="multiply W and L by this (default: ratio of the minimum lengths)")
+    s.add_argument("--dry-run", action="store_true", help="only show what would change")
+    s.set_defaults(func=cmd_replace_devices)
     sub.add_parser("libs", help="list libraries").set_defaults(func=cmd_libs)
     s = sub.add_parser("cells", help="list the cells of a library")
     s.add_argument("lib")
@@ -726,13 +782,13 @@ def main(argv: list[str] | None = None) -> int:
     if not getattr(args, "func", None):
         args.func, args.supervisor, args.select = cmd_gui, False, None
     ws = workspace_from_env(args.workspace)
-    if args.func not in (cmd_gui, cmd_selftest, cmd_init, cmd_pdks):
+    if args.func not in (cmd_gui, cmd_selftest, cmd_init, cmd_pdks, cmd_pdk_detect):
         if not ws.exists():
             if ws.readonly:
                 sys.exit(f"fossedalab: no workspace in {ws.root}")
             ws.init()
     try:
-        if ws.exists() and args.func is not cmd_pdks:
+        if ws.exists() and args.func not in (cmd_pdks, cmd_pdk_detect):
             from . import pdks
             pdks.use(ws)                    # every program started from here: the workspace's PDK
         return args.func(ws, args)

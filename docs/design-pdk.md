@@ -3,7 +3,9 @@
 Status: agreed (2026-12-02). Done: step 1 (IHP description), step 2 (workspaces, import),
 step 3 (the PDK of a workspace and of a course; sky130A description), step 4 (corners and Monte
 Carlo from the description; gf180mcuD and ihp-sg13cmos5l), step 5 (DRC/LVS/PEX per PDK,
-`selftest --pdk`, *Help > PDKs*).
+`selftest --pdk`, *Help > PDKs*), step 6 (`pdk-detect` and *Tools > Add a PDK*,
+*Replace devices*, tutorial chapter 14). Detected descriptions of the image's PDKs pass the
+self-test as they are (gf180mcuD: plus a `drc_waive` line).
 
 Findings while doing 4–5 (image 2026.07):
 * sky130A: `run_lvs.py` looks for its deck in the wrong folder, so the description runs

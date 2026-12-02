@@ -26,6 +26,8 @@
 <tr><td><code>fossedalab libs</code>, <code>fossedalab cells LIB</code></td><td>list libraries; cells with their views and status</td></tr>
 <tr><td><code>fossedalab new-lib NAME</code></td><td>new library</td></tr>
 <tr><td><code>fossedalab -w FOLDER init [--pdk NAME]</code></td><td>new workspace in FOLDER, for a PDK (default IHP SG13G2; fixed from then on). <code>-w</code> works with every command; without it, the workspace opened last, or your course's</td></tr>
+<tr><td><code>fossedalab pdk-detect FOLDER [--name N] [--save]</code></td><td>a first description of a PDK FOSSEDAlab does not know (prints it, or saves it in <code>~/.config/fossedalab/pdks</code>); then <code>selftest --pdk</code></td></tr>
+<tr><td><code>fossedalab replace-devices LIB... [--map OLD=NEW] [--scale F] [--dry-run]</code></td><td>replace another PDK's devices in imported libraries (chapter 14)</td></tr>
 <tr><td><code>fossedalab pdks</code></td><td>the PDKs FOSSEDAlab knows (descriptions in <code>share/pdks/*.toml</code>), what each has set up, and the workspace's</td></tr>
 <tr><td><code>fossedalab import-lib SOURCE [LIB...] [--as NAME] [--link | --include]</code></td><td>import libraries from another workspace or a folder: a copy (default; one can be renamed with <code>--as</code>), a link to the original folder, or the whole workspace included read only. <code>--list</code> shows what SOURCE has</td></tr>
 <tr><td><code>fossedalab new-cell LIB CELL --views schematic,symbol</code></td><td>new cell with views</td></tr>

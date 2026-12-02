@@ -140,6 +140,12 @@
     "parent": "characterisation"
   },
   {
+    "slug": "pdks",
+    "title": "Workspaces and other PDKs",
+    "file": "14-pdks.html",
+    "minutes": 30
+  },
+  {
     "slug": "reference",
     "title": "Reference: menus and commands",
     "file": "90-reference.html",

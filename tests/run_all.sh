@@ -72,6 +72,17 @@ exec 3>$TMP/display4; Xvfb -displayfd 3 -screen 0 1400x900x24 -nolisten tcp >/de
 sleep 2; rc=0; DISPLAY=:\$(cat $TMP/display4) python3 $HERE/test_simenv_helper.py \$W $TMP/helper_shots > $TMP/helper.txt 2>&1 || rc=1
 kill \$XP; grep -E '^(FAIL|ALL PASS)|FAILED' $TMP/helper.txt; exit \$rc" || { echo "FAIL analyses and sweeps"; fail=1; }
 
+echo "== adding a PDK (detection, wizard) and replacing devices (Python and Tk)"
+"$RUN" bash -c "
+exec 3>$TMP/display6; Xvfb -displayfd 3 -screen 0 1400x900x24 -nolisten tcp >/dev/null 2>&1 & XP=\$!
+sleep 2; rc=0; DISPLAY=:\$(cat $TMP/display6) timeout 300 python3 $HERE/test_pdk_tools.py $TMP/pdktools > $TMP/pdktools.txt 2>&1 || rc=1
+kill \$XP; grep -E '^(FAIL|ALL PASS)|FAILED|Traceback' $TMP/pdktools.txt; exit \$rc" || { echo "FAIL pdk tools"; fail=1; }
+echo "== a PDK from its detected description: self-test (sky130A, as if new)"
+"$RUN" bash -c "export HOME=$TMP/newpdk XDG_CACHE_HOME=$TMP/newpdk/.cache; mkdir -p \$HOME; cd $TMP
+python3 -m fossedalab pdk-detect /foss/pdks/sky130A --name sky130A-new --save >/dev/null &&
+python3 -m fossedalab selftest --pdk sky130A-new --dir $TMP" > "$TMP/newpdk.txt" 2>&1 \
+    && echo "sky130A-new: $(tail -1 "$TMP/newpdk.txt" | tr -s ' ')" \
+    || { echo "FAIL sky130A-new"; grep -E 'FAIL|kept' "$TMP/newpdk.txt"; fail=1; }
 echo "== several workspaces, importing libraries (Python, command line and Tk)"
 "$RUN" bash -c "
 exec 3>$TMP/display5; Xvfb -displayfd 3 -screen 0 1400x900x24 -nolisten tcp >/dev/null 2>&1 & XP=\$!
