@@ -1,0 +1,82 @@
+# FOSSEDAlab description of GlobalFoundries GF180MCU (open_pdks gf180mcuD).
+# See ihp-sg13g2.toml for what each key means.
+
+name  = "gf180mcuD"
+title = "GlobalFoundries GF180MCU (180 nm CMOS, 3.3/5 V)"
+root  = "$PDK_ROOT/gf180mcuD"
+vdd   = 3.3
+std_cells = "gf180mcu_fd_sc_mcu7t5v0"
+devices = ["symbols/"]
+env   = { GF_PDK_OPTION = "D" }       # KLayout's decks: metal stack D
+
+[xschem]
+rc = "libs.tech/xschem/xschemrc"
+symbol_dirs = ["libs.tech/xschem", "libs.tech/xschem/symbols"]
+
+[[xschem.library]]
+name  = "symbols"
+dir   = ["libs.tech/xschem/symbols"]
+about = "GF180MCU primitive devices (transistors, R, C, ...)"
+
+[[xschem.library]]
+name  = "tests"
+dir   = ["libs.tech/xschem/tests"]
+about = "GF180MCU example testbenches (read only: copy a cell to edit it)"
+examples = true
+
+[ngspice]
+init_dir = "libs.tech/ngspice"
+# $::180MCU_MODELS is set by the PDK's xschemrc (libs.tech/ngspice).
+models = ".include $::180MCU_MODELS/design.ngspice\n.lib $::180MCU_MODELS/sm141064.ngspice typical"
+
+# Every device is in sm141064.ngspice: each family changes only the lines whose
+# section is one of its own (known_only).
+# No Monte Carlo: the models' statistics (sw_stat_global / sw_stat_mismatch with
+# the statistical section) gave no spread in ngspice 46 with this image (2026.07),
+# for the 5 V and the 3.3 V transistors alike. A family's montecarlo could also
+# say "+name" to load section name next to the corner's.
+[[ngspice.family]]
+name     = "mos"
+label    = "MOS"
+lib      = 'sm141064\.ngspice'
+file     = "sm141064.ngspice"
+sections = ["typical", "ss", "ff", "sf", "fs"]
+known_only = true
+
+[[ngspice.family]]
+name     = "res"
+label    = "RES"
+lib      = 'sm141064\.ngspice'
+file     = "sm141064.ngspice"
+sections = ["res_typical", "res_ss", "res_ff"]
+known_only = true
+with = { ss = "res_ss", ff = "res_ff" }
+
+[[ngspice.family]]
+name     = "cap"
+label    = "MIM"
+lib      = 'sm141064\.ngspice'
+file     = "sm141064.ngspice"
+sections = ["mimcap_typical", "mimcap_ss", "mimcap_ff"]
+known_only = true
+with = { ss = "mimcap_ss", ff = "mimcap_ff" }
+
+[klayout]
+tech = "gf180mcu"
+drc  = "klayout -b -r {root}/libs.tech/klayout/tech/drc/gf180mcu.drc -rd input={gds} -rd topcell={cell} -rd report={out}/{cell}_drc.lyrdb -rd variant=D -rd run_mode=deep"
+drc_no_density = "-rd decks=all,-density"      # die coverage rules: for a whole chip only
+lvs  = "{python} {root}/libs.tech/klayout/tech/lvs/run_lvs.py --layout={gds} --netlist={cdl} --variant=D --topcell={cell} --run_dir={out}"
+
+[magic]
+rc = "libs.tech/magic/gf180mcuD.magicrc"
+
+# The 7-track standard cells are 5 V cells (nfet_05v0 / pfet_05v0).
+[selftest]
+vdd = 5.0
+layout = "libs.ref/gf180mcu_fd_sc_mcu7t5v0/gds/gf180mcu_fd_sc_mcu7t5v0.gds"
+layout_cell = "gf180mcu_fd_sc_mcu7t5v0__inv_1"
+pins = { in = "I", out = "ZN", vdd = "VDD", vss = "VSS", vdd_bulk = "VNW", vss_bulk = "VPW" }
+# A lone standard cell has no well taps (tap cells place them in a real layout).
+drc_waive = ["DF.13_MV", "DF.14_MV"]
+nmos = { symbol = "symbols/nfet_05v0.sym", L = "0.6u", W = "0.82u", nf = "1", m = "1", model = "nfet_05v0", spiceprefix = "X" }
+pmos = { symbol = "symbols/pfet_05v0.sym", L = "0.5u", W = "1.22u", nf = "1", m = "1", model = "pfet_05v0", spiceprefix = "X" }

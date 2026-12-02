@@ -52,7 +52,7 @@
 <tr><td><code>sudo fossedalab-course apply FILE</code></td><td>(teachers) make the server match a course: groups, accounts, workspaces, access, example library</td></tr>
 <tr><td><code>sudo fossedalab-course archive ID</code>, <code>system-config FILE</code></td><td>(teachers) archive a course; install a new <code>/etc/fossedalab.conf</code></td></tr>
 <tr><td><code>fossedalab status</code></td><td>last results of every cell</td></tr>
-<tr><td><code>fossedalab selftest</code></td><td>check every tool and flow</td></tr>
+<tr><td><code>fossedalab selftest [--pdk NAME]</code></td><td>check every tool and flow on an inverter of the PDK (default IHP SG13G2): simulation, corners, Monte Carlo, DRC, LVS, PEX, post-layout simulation. <em>Help &gt; PDKs</em> shows each PDK's last result and runs it again</td></tr>
 </table>
 <p>The programs themselves are available too: <code>xschem</code>, <code>klayout</code>, <code>ngspice</code>, <code>magic</code>, <code>netgen</code>, <code>openvaf</code>, <code>iverilog</code>, <code>gtkwave</code>, <code>yosys</code>... and <code>fossedalab-shell</code> opens a shell with the whole environment.</p>
 

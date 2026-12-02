@@ -331,8 +331,9 @@ def ac_setup() -> Setup:
             Output("g1m", "Gain at 1 MHz", 20, None, 1.0, "dB", "meas ac g1m find vdb(out) at=1e6"),
         ],
         wave="vdb(out)", wave_logx=True,
-        corners=[Corner(f"{m[4:]}_{t:g}C", True, m, {"mos_ff": "cap_bcs", "mos_ss": "cap_wcs"}.get(m, "cap_typ"),
-                        "res_typ", t)
+        corners=[Corner(f"{m[4:]}_{t:g}C", True,
+                        {"mos": m, "cap": {"mos_ff": "cap_bcs", "mos_ss": "cap_wcs"}.get(m, "cap_typ"),
+                         "res": "res_typ"}, t)
                  for m in ("mos_tt", "mos_ss", "mos_ff", "mos_sf", "mos_fs") for t in (-40, 27, 125)],
         montecarlo=MonteCarlo(runs=200, variation="mismatch", seed=1, jobs=8),
     )
@@ -347,7 +348,7 @@ def tran_setup() -> Setup:
             Output("tsettle", "Settling to 1 mV", None, 0.25, 1e6, "us"),
         ],
         wave="v(out)",
-        corners=[Corner(f"{m[4:]}_27C", True, m, "cap_typ", "res_typ", 27)
+        corners=[Corner(f"{m[4:]}_27C", True, {"mos": m, "cap": "cap_typ", "res": "res_typ"}, 27)
                  for m in ("mos_tt", "mos_ss", "mos_ff", "mos_sf", "mos_fs")],
         montecarlo=MonteCarlo(runs=100, variation="mismatch", seed=1, jobs=8),
     )

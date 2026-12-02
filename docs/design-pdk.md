@@ -1,7 +1,18 @@
 # Design: several PDKs in FOSSEDAlab
 
 Status: agreed (2026-12-02). Done: step 1 (IHP description), step 2 (workspaces, import),
-step 3 (the PDK of a workspace and of a course; sky130A description).
+step 3 (the PDK of a workspace and of a course; sky130A description), step 4 (corners and Monte
+Carlo from the description; gf180mcuD and ihp-sg13cmos5l), step 5 (DRC/LVS/PEX per PDK,
+`selftest --pdk`, *Help > PDKs*).
+
+Findings while doing 4–5 (image 2026.07):
+* sky130A: `run_lvs.py` looks for its deck in the wrong folder, so the description runs
+  `sky130.lvs` itself; xschem's netlists need `convert_subckts=true` and `scale=true`.
+* gf180mcuD: all devices share `sm141064.ngspice`, so families are `known_only`. Its
+  statistical switches gave no spread in ngspice: no Monte Carlo for now. DRC density
+  rules are off by default (as for IHP).
+* Self-test of a lone standard cell: sky130 needs `lvs_sub` (no substrate tap); gf180's
+  tap-distance rules DF.13/14_MV are waived.
 
 ## What students and teachers should be able to do
 

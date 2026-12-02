@@ -53,7 +53,7 @@ montecarlo = { mismatch = "{section}_mismatch", process = "{section}_stat" }
 
 [[ngspice.family]]
 name     = "cap"
-label    = "Capacitors"
+label    = "CAP"
 lib      = 'cornerCAP\.lib'
 file     = "cornerCAP.lib"
 sections = ["cap_typ", "cap_bcs", "cap_wcs"]
@@ -63,7 +63,7 @@ with = { mos_ff = "cap_bcs", mos_ss = "cap_wcs" }
 
 [[ngspice.family]]
 name     = "res"
-label    = "Resistors"
+label    = "RES"
 lib      = 'cornerRES\.lib'
 file     = "cornerRES.lib"
 sections = ["res_typ", "res_bcs", "res_wcs"]
@@ -80,3 +80,14 @@ lvs  = "{python} {root}/libs.tech/klayout/tech/lvs/run_lvs.py --layout={gds} --n
 
 [magic]
 rc = "libs.tech/magic/ihp-sg13g2.magicrc"
+
+# fossedalab selftest --pdk: an inverter whose schematic is built from these
+# devices and whose layout is the standard cell's (same sizes, so LVS matches).
+[selftest]
+vdd = 1.2
+layout = "libs.ref/sg13g2_stdcell/gds/sg13g2_stdcell.gds"
+# pins: the standard cell's (in, out, vdd, vss, and vdd_bulk/vss_bulk if separate)
+pins = { in = "A", out = "Y", vdd = "VDD", vss = "VSS" }
+layout_cell = "sg13g2_inv_1"
+nmos = { symbol = "sg13g2_pr/sg13_lv_nmos.sym", l = "0.13u", w = "0.74u", ng = "1", m = "1", model = "sg13_lv_nmos", spiceprefix = "X" }
+pmos = { symbol = "sg13g2_pr/sg13_lv_pmos.sym", l = "0.13u", w = "1.12u", ng = "1", m = "1", model = "sg13_lv_pmos", spiceprefix = "X" }

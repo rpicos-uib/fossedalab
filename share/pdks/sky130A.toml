@@ -38,7 +38,7 @@ models = ".lib $::SKYWATER_MODELS/sky130.lib.spice tt"
 # Monte Carlo: <corner>_mm varies mismatch only; mc varies the process (around tt).
 [[ngspice.family]]
 name     = "mos"
-label    = "Models"
+label    = "Device"
 lib      = 'sky130\.lib\.spice'
 file     = "sky130.lib.spice"
 sections = ["tt", "ss", "ff", "sf", "fs"]
@@ -47,7 +47,19 @@ montecarlo = { mismatch = "{section}_mm", process = "mc" }
 [klayout]
 tech = "sky130A"
 drc  = "klayout -b -r {root}/libs.tech/klayout/drc/sky130A_mr.drc -rd input={gds} -rd top_cell={cell} -rd report={out}/{cell}_drc.lyrdb"
-lvs  = "{python} {root}/libs.tech/klayout/lvs/run_lvs.py --design={gds} --net={cdl} --report={out}/{cell}.lvsdb --output_netlist={out}/{cell}_extracted.cir"
+# The deck itself: run_lvs.py of this open_pdks looks for it in the wrong folder.
+# xschem's netlist calls devices as subcircuits (X...) with sizes in um: convert_subckts, scale.
+lvs  = "klayout -b -r {root}/libs.tech/klayout/lvs/sky130.lvs -rd input={gds} -rd schematic={cdl} -rd top_cell={cell} -rd report={out}/{cell}.lvsdb -rd target_netlist={out}/{cell}_extracted.cir -rd thr=4 -rd run_mode=deep -rd spice_net_names=true -rd spice_comments=false -rd scale=true -rd verbose=false -rd schematic_simplify=false -rd net_only=false -rd top_lvl_pins=false -rd combine=false -rd purge=false -rd purge_nets=false -rd convert_subckts=true"
 
 [magic]
 rc = "libs.tech/magic/sky130A.magicrc"
+
+[selftest]
+vdd = 1.8
+layout = "libs.ref/sky130_fd_sc_hd/gds/sky130_fd_sc_hd.gds"
+layout_cell = "sky130_fd_sc_hd__inv_1"
+pins = { in = "A", out = "Y", vdd = "VPWR", vss = "VGND", vdd_bulk = "VPB", vss_bulk = "VNB" }
+# The cell has no substrate tap: KLayout calls the substrate sky130_gnd unless told its name.
+lvs_extra = "-rd lvs_sub=VNB"
+nmos = { symbol = "sky130_fd_pr/nfet_01v8.sym", L = "0.15", W = "0.65", nf = "1", mult = "1", model = "nfet_01v8", spiceprefix = "X" }
+pmos = { symbol = "sky130_fd_pr/pfet_01v8_hvt.sym", L = "0.15", W = "1", nf = "1", mult = "1", model = "pfet_01v8_hvt", spiceprefix = "X" }

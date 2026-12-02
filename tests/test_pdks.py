@@ -42,7 +42,10 @@ for name in shipped:
         scripts = [a for a in argv if a.startswith(str(p.root))]
         check(f"{name}: {key} script exists", all(Path(s).exists() for s in scripts) and scripts)
     check(f"{name}: families", len(p.families) >= 1)
-    check(f"{name}: Monte Carlo variations {p.variations()}", len(p.variations()) >= 1)
+    check(f"{name}: Monte Carlo variations {p.variations() or '(none)'}",
+          len(p.variations()) >= 1 or name == "gf180mcuD")      # gf180: no spread in ngspice yet
+    check(f"{name}: self-test section", {"nmos", "pmos", "layout", "layout_cell"} <= set(p.selftest)
+          and p.path(p.selftest["layout"]).is_file())
     check(f"{name}: model line names the first family",
           bool(re.search(p.families[0].lib, p.models, re.I)))
 
@@ -52,7 +55,7 @@ check("IHP sections", [f.sections for f in ihp.families] == [
     ["mos_tt", "mos_ss", "mos_ff", "mos_sf", "mos_fs"],
     ["cap_typ", "cap_bcs", "cap_wcs"], ["res_typ", "res_bcs", "res_wcs"]])
 tb = ".lib cornerMOSlv.lib mos_tt\n.lib cornerRES.lib res_typ\n.control\nop\n.endc\n.end\n"
-c = simenv.Corner("x", mos="mos_ss", res="res_wcs")
+c = simenv.Corner("x", sections={"mos": "mos_ss", "res": "res_wcs"})
 check("IHP corner sections", ".lib cornerMOSlv.lib mos_ss\n.lib cornerRES.lib res_wcs\n"
       in simenv.job_netlist(tb, c, {}))
 net = simenv.job_netlist(tb, c, {}, variation="process")
@@ -62,6 +65,27 @@ check("IHP mismatch variation", "mos_ss_mismatch" in net and "res_wcs_mismatch" 
 tb_cap = ".lib cornerMOShv.lib mos_tt\n.control\nop\n.endc\n.end\n"
 check("hv models follow the corner", "cornerMOShv.lib mos_ss" in simenv.job_netlist(tb_cap, c, {}))
 check("Monte Carlo choices", simenv.variations() == ["mismatch", "process"])
+
+# Corners saved as before (flat JSON), whatever the PDK's families.
+old_json = {"name": "ss_-40C", "enabled": True, "mos": "mos_ss", "cap": "cap_wcs", "res": "res_typ",
+            "temp": -40, "vars": {"vdd": "1.1"}}
+c = simenv.Corner.from_json(old_json)
+check("corner JSON: read", c.sections == {"mos": "mos_ss", "cap": "cap_wcs", "res": "res_typ"}
+      and c.temp == -40 and c.vars == {"vdd": "1.1"})
+check("corner JSON: written the same", c.to_json() == {**old_json, "temp": -40.0})
+check("a family not given is typical", simenv.Corner("x").section(ihp.families[1]) == "cap_typ")
+
+# gf180: every family in one file; a corner changes only its own lines, adds none.
+gf = pdks.get("gf180mcuD")
+pdks.activate(gf)
+tb = (".include /m/design.ngspice\n.lib /m/sm141064.ngspice typical\n.lib /m/sm141064.ngspice res_typical\n"
+      ".control\nop\n.endc\n.end\n")
+net = simenv.job_netlist(tb, simenv.Corner("ss", sections={"mos": "ss", "res": "res_ss", "cap": "mimcap_ss"}), {})
+check("gf180: MOS and RES lines follow the corner", ".lib /m/sm141064.ngspice ss\n" in net
+      and ".lib /m/sm141064.ngspice res_ss\n" in net)
+check("gf180: no line added for MIM", "mimcap" not in net)
+check("gf180: no Monte Carlo", simenv.variations() == [])
+pdks.activate(ihp)
 
 print(f"{'FAILED' if fails else 'ALL PASS'}: {len(fails)} failures")
 sys.exit(1 if fails else 0)

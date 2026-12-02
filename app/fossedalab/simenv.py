@@ -134,13 +134,36 @@ class Output:
 
 @dataclass
 class Corner:
+    """One row of the corner table. ``sections``: the model section of each of
+    the PDK's families (IHP: mos, cap, res); a family not given is typical.
+    Saved flat: {"name", "enabled", "mos": ..., "cap": ..., "temp", "vars"}."""
+
     name: str
     enabled: bool = True
-    mos: str = "mos_tt"
-    cap: str = "cap_typ"
-    res: str = "res_typ"
+    sections: dict[str, str] = field(default_factory=dict)
     temp: float = 27.0
     vars: dict[str, str] = field(default_factory=dict)
+
+    KEYS = ("name", "enabled", "temp", "vars")
+
+    def section(self, family: "pdks.Family") -> str:
+        return self.sections.get(family.name) or family.typical
+
+    @classmethod
+    def from_json(cls, d: dict) -> "Corner":
+        return cls(str(d.get("name", "corner")), bool(d.get("enabled", True)),
+                   {k: str(v) for k, v in d.items() if k not in cls.KEYS and isinstance(v, str)},
+                   float(d.get("temp", 27.0)), {k: str(v) for k, v in (d.get("vars") or {}).items()})
+
+    def to_json(self) -> dict:
+        return {"name": self.name, "enabled": self.enabled, **self.sections,
+                "temp": self.temp, "vars": dict(self.vars)}
+
+    def copy(self, **changes) -> "Corner":
+        c = Corner(self.name, self.enabled, dict(self.sections), self.temp, dict(self.vars))
+        for k, v in changes.items():
+            setattr(c, k, v)
+        return c
 
 
 @dataclass
@@ -195,7 +218,7 @@ class Setup:
         return cls(
             variables={k: str(v) for k, v in d.get("variables", {}).items()},
             outputs=[Output(**o) for o in d.get("outputs", [])],
-            corners=[Corner(**c) for c in d.get("corners", [])],
+            corners=[Corner.from_json(c) for c in d.get("corners", [])],
             montecarlo=MonteCarlo(**d.get("montecarlo", {})),
             schematic=d.get("schematic", ""),
             wave=d.get("wave", ""),
@@ -237,10 +260,8 @@ class Setup:
             first = fams[0]
             s.corners = []
             for sec in first.sections:
-                c = Corner(f"{first.short(sec)}_27", True, temp=27)
-                for f in fams:
-                    setattr(c, f.name, sec if f is first else f.typical)
-                s.corners.append(c)
+                s.corners.append(Corner(f"{first.short(sec)}_27", True,
+                                        {f.name: sec if f is first else f.typical for f in fams}, 27))
         return s
 
     def save(self, ws: Workspace, lib: str, cell: str, name: str | None = None) -> Path:
@@ -249,6 +270,7 @@ class Setup:
         p = self.path(ws, lib, cell, self.name)
         d = asdict(self)
         d.pop("name")
+        d["corners"] = [c.to_json() for c in self.corners]
         d["analyses"] = [a.to_json() for a in self.analyses]
         d["sweep"] = self.sweep.to_json()
         p.write_text(json.dumps(d, indent=2) + "\n")
@@ -316,7 +338,27 @@ def set_section(text: str, family: str, section: str) -> str:
     f = pdks.current().family(family)
     if f is None:
         return text
-    return pdks.section_re(f).sub(lambda m: m.group(1) + section, text)
+
+    def repl(m: re.Match) -> str:
+        if f.known_only and m.group(2) not in f.sections:
+            return m.group(0)          # another family's line in the same file (gf180: res_typical)
+        return m.group(1) + section
+    return pdks.section_re(f).sub(repl, text)
+
+
+def add_section(text: str, family: str, section: str) -> str:
+    """Monte Carlo sections loaded next to the corner's (gf180: statistical):
+    after each of the family's .lib lines, the same line with ``section``."""
+
+    f = pdks.current().family(family)
+    if f is None:
+        return text
+
+    def repl(m: re.Match) -> str:
+        if f.known_only and m.group(2) not in f.sections:
+            return m.group(0)
+        return m.group(0) + "\n" + m.group(1) + section
+    return pdks.section_re(f).sub(repl, text)
 
 
 def ensure_section(text: str, family: str, section: str) -> str:
@@ -328,8 +370,8 @@ def ensure_section(text: str, family: str, section: str) -> str:
         return new
     fams = families()
     f = pdks.current().family(family)
-    if f is None or f is fams[0] or not f.file:
-        return new
+    if f is None or f is fams[0] or not f.file or f.known_only:
+        return new          # known_only: the file is shared, its line is the other family's
     return _insert_before_control(text, f".lib {f.file} {section}\n")
 
 
@@ -368,14 +410,22 @@ def job_netlist(base: str, corner: Corner, variables: dict[str, str],
     for name, value in vars_.items():
         text = set_param(text, name, value)
     for i, f in enumerate(families()):
-        section = getattr(corner, f.name, "") or f.typical
+        section = corner.section(f)
+        extra_sec = ""
         if variation:
-            # IHP: mos_tt_mismatch / mos_tt_stat, cap_typ_mismatch / cap_typ_stat, res_stat
-            section = f.montecarlo[variation].format(section=section)
+            # IHP: mos_tt_mismatch / mos_tt_stat, cap_typ_mismatch / cap_typ_stat, res_stat;
+            # "+name": load section name too (gf180: + statistical)
+            mc = f.montecarlo[variation].format(section=section)
+            if mc.startswith("+"):
+                extra_sec = mc[1:]
+            else:
+                section = mc
         if i == 0:
             text = set_section(text, f.name, section)
         elif re.search(f.lib, base, re.I):
             text = ensure_section(text, f.name, section)
+        if extra_sec:
+            text = add_section(text, f.name, extra_sec)
     text = re.sub(r"^\s*\.param\s+temp\s*=\s*\S+", f".param temp={corner.temp}", text, flags=re.M | re.I)
     extra = f".option temp={corner.temp}\n"
     if seed is not None:
@@ -628,8 +678,7 @@ def sweep_jobs(setup: Setup) -> list[SweepJob]:
         base = c or Corner("nominal")
         for p in pts:
             temp = next((v for k, v in p.items() if k.lower() == an.TEMP), None)
-            job_c = Corner(base.name, True, base.mos, base.cap, base.res,
-                           an.number(temp) if temp is not None else base.temp, dict(base.vars))
+            job_c = base.copy(enabled=True, temp=an.number(temp) if temp is not None else base.temp)
             out.append(SweepJob(an.point_name(p, c.name if c else ""), job_c,
                                 {k: v for k, v in p.items() if k.lower() != an.TEMP}, dict(p),
                                 c.name if c else ""))
@@ -664,6 +713,9 @@ def prepare(ws: Workspace, lib: str, cell: str, setup: Setup, kind: str, netlist
         if not todo:
             raise flows.FlowError("no corner is enabled")
     elif kind == "montecarlo":
+        if not variations():
+            raise flows.FlowError(f"{pdks.current().title}: Monte Carlo is not set up for this PDK "
+                                  "(its description has no Monte Carlo sections)")
         if mc.variation not in variations():
             raise flows.FlowError(f"unknown variation '{mc.variation}' (use {', '.join(variations())})")
         plan.variation = mc.variation

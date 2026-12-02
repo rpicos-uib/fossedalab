@@ -301,7 +301,8 @@ def drc(ws: Workspace, lib: str, cell: str, density: bool = False, antenna: bool
 
 # --- LVS --------------------------------------------------------------------------
 
-def lvs(ws: Workspace, lib: str, cell: str, echo: Echo | None = None) -> FlowResult:
+def lvs(ws: Workspace, lib: str, cell: str, echo: Echo | None = None,
+        extra: list[str] | None = None) -> FlowResult:
     pdks.use(ws)                 # run with the workspace's PDK
     d = ws.run_dir(lib, cell, "lvs")
     if d.is_dir():
@@ -318,7 +319,7 @@ def lvs(ws: Workspace, lib: str, cell: str, echo: Echo | None = None) -> FlowRes
     cdl = d / f"{cell}.cdl"
     net.rename(cdl)
     res.inputs = {"layout": str(gds), "schematic_netlist": str(cdl)}
-    argv = ws.pdk.command("lvs", gds=gds, cdl=cdl, cell=cell, out=d)
+    argv = ws.pdk.command("lvs", gds=gds, cdl=cdl, cell=cell, out=d) + list(extra or [])
     code = run(argv, d, log, echo, timeout=3600)
     text = "\n".join(p.read_text(errors="replace") for p in d.glob("*.log"))
     extracted = d / f"{gds.stem}_extracted.cir"

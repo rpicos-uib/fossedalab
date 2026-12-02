@@ -712,14 +712,18 @@ class SimEnvWindow(tk.Toplevel):
                                           else o.expr) or "(from the testbench)", o.label, simenv.fmt(o.min),
                                          simenv.fmt(o.max), f"{o.scale:g}", o.unit))
 
-    ROW_LABELS = [("name", "Corner"), ("enabled", "Run"), ("mos", "MOS models"),
-                  ("cap", "CAP models"), ("res", "RES models"), ("temp", "temp (°C)")]
+    def _row_labels(self) -> list[tuple[str, str]]:
+        """Name, run, one row per model family of the PDK (IHP: MOS, CAP, RES), temperature."""
+        fams = simenv.families(self.ws.pdk)
+        return ([("name", "Corner"), ("enabled", "Run")]
+                + [(f"sec:{f.name}", f"{f.label} models") for f in fams] + [("temp", "temp (°C)")])
 
     def _fill_corners(self) -> None:
         for w in self.grid_frame.winfo_children():
             w.destroy()
         self.cell_vars: list[dict[str, tk.Variable]] = []
-        rows = self.ROW_LABELS + [(f"var:{v}", v) for v in self.setup.variables]
+        fams = simenv.families(self.ws.pdk)
+        rows = self._row_labels() + [(f"var:{v}", v) for v in self.setup.variables]
         corner_label = ttk.Label(self.grid_frame, text="Variables ↓  /  Corners →", style="Head.TLabel")
         corner_label.grid(row=0, column=0, sticky="w", padx=(0, 10))
         for r, (_, label) in enumerate(rows[1:], start=1):
@@ -735,17 +739,16 @@ class SimEnvWindow(tk.Toplevel):
             en = tk.BooleanVar(value=corner.enabled)
             vars_["enabled"] = en
             ttk.Checkbutton(self.grid_frame, variable=en).grid(row=1, column=c)
-            pdk = self.ws.pdk
-            for r, (key, choices) in enumerate((("mos", simenv.sections("mos", pdk)), ("cap", simenv.sections("cap", pdk)),
-                                                ("res", simenv.sections("res", pdk))), start=2):
-                v = tk.StringVar(value=getattr(corner, key))
-                vars_[key] = v
-                ttk.Combobox(self.grid_frame, textvariable=v, values=choices, width=9).grid(
+            for r, f in enumerate(fams, start=2):
+                v = tk.StringVar(value=corner.section(f))
+                vars_[f"sec:{f.name}"] = v
+                ttk.Combobox(self.grid_frame, textvariable=v, values=f.sections, width=9).grid(
                     row=r, column=c, padx=1, pady=1)
             t = tk.StringVar(value=f"{corner.temp:g}")
             vars_["temp"] = t
-            ttk.Entry(self.grid_frame, textvariable=t, width=11).grid(row=5, column=c, padx=1, pady=1)
-            for r, var in enumerate(self.setup.variables, start=6):
+            t_row = 2 + len(fams)
+            ttk.Entry(self.grid_frame, textvariable=t, width=11).grid(row=t_row, column=c, padx=1, pady=1)
+            for r, var in enumerate(self.setup.variables, start=t_row + 1):
                 v = tk.StringVar(value=corner.vars.get(var, ""))
                 vars_[f"var:{var}"] = v
                 ttk.Entry(self.grid_frame, textvariable=v, width=11).grid(row=r, column=c, padx=1, pady=1)
@@ -761,8 +764,9 @@ class SimEnvWindow(tk.Toplevel):
         for vars_ in getattr(self, "cell_vars", []):
             overrides = {k[4:]: v.get().strip() for k, v in vars_.items()
                          if k.startswith("var:") and v.get().strip()}
+            sections = {k[4:]: v.get().strip() for k, v in vars_.items() if k.startswith("sec:")}
             corners.append(simenv.Corner(vars_["name"].get().strip() or "corner", bool(vars_["enabled"].get()),
-                                      vars_["mos"].get(), vars_["cap"].get(), vars_["res"].get(),
+                                      sections,
                                       _num(vars_["temp"].get()) if _num(vars_["temp"].get()) is not None else 27.0,
                                       overrides))
         self.setup.corners = corners
@@ -1044,8 +1048,7 @@ class SimEnvWindow(tk.Toplevel):
         if i < 0:
             return
         c = self.setup.corners[i]
-        self.setup.corners.insert(i + 1, simenv.Corner(c.name + "_copy", c.enabled, c.mos, c.cap, c.res,
-                                                    c.temp, dict(c.vars)))
+        self.setup.corners.insert(i + 1, c.copy(name=c.name + "_copy"))
         self._fill_corners()
 
     def cor_del(self) -> None:
@@ -1074,10 +1077,9 @@ class SimEnvWindow(tk.Toplevel):
             for t in temps:
                 for v in vals:
                     name = f"{fams[0].short(m)}_{t:g}C" + (f"_{v}V" if var and v else "")
-                    c = simenv.Corner(name, True, temp=t, vars={var: v} if var and v else {})
-                    for f in fams:
-                        setattr(c, f.name, m if f is fams[0] else f.with_.get(m, f.typical))
-                    rows.append(c)
+                    rows.append(simenv.Corner(
+                        name, True, {f.name: m if f is fams[0] else f.with_.get(m, f.typical) for f in fams},
+                        t, {var: v} if var and v else {}))
         if messagebox.askyesno("FOSSEDAlab", f"Replace the corner table with {len(rows)} corners?", parent=self):
             if var and var not in self.setup.variables:
                 self.setup.variables[var] = vals[len(vals) // 2]

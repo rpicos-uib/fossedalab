@@ -300,6 +300,13 @@ if os.environ.get("DISPLAY"):
     labels = [win.recent_menu.entrycget(i, "label") for i in range(win.recent_menu.index("end") + 1)]
     check("recent menu: the others", "~/fossedalab-workspaces/linked" in labels
           and "~/fossedalab-workspaces/teacher_libs" not in labels)
+    from fossedalab.gui.pdks_window import PdksWindow
+    pw = PdksWindow(root, "sky130A")
+    pump(root)
+    check("Help > PDKs lists every description", list(pw.tree.get_children()) == pdks.names()
+          and {"ihp-sg13g2", "sky130A", "gf180mcuD", "ihp-sg13cmos5l"} <= set(pdks.names()))
+    check("... this workspace's in bold", "current" in pw.tree.item("sky130A", "tags"))
+    pw.close()
     root.destroy()
 else:
     print("(no DISPLAY: GUI part skipped)")

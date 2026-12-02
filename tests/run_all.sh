@@ -15,6 +15,12 @@ echo "== PDK descriptions (share/pdks)"
 grep -v '^PASS' "$TMP/pdks.txt"
 echo "== self-test (tools + full IHP flow)"
 "$RUN" bash -c "cd $TMP && python3 -m fossedalab selftest --dir $TMP" || fail=1
+echo "== self-test of the other PDKs (corners, Monte Carlo, DRC, LVS, PEX)"
+for pdk in sky130A gf180mcuD ihp-sg13cmos5l; do
+    "$RUN" bash -c "cd $TMP && python3 -m fossedalab selftest --pdk $pdk --dir $TMP" > "$TMP/selftest-$pdk.txt" 2>&1 \
+        && echo "$pdk: $(tail -1 "$TMP/selftest-$pdk.txt" | tr -s ' ')" \
+        || { echo "FAIL $pdk"; grep -E 'FAIL|kept' "$TMP/selftest-$pdk.txt"; fail=1; }
+done
 echo "== demo workspace"
 "$RUN" python3 "$HERE/make_demo_ws.py" "$TMP/demo" || fail=1
 echo "== xschem and KLayout integration"

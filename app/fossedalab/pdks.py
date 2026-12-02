@@ -44,6 +44,7 @@ class Family:
     sections: list[str]
     montecarlo: dict[str, str] = field(default_factory=dict)
     with_: dict[str, str] = field(default_factory=dict)
+    known_only: bool = False      # change only lines whose section is one of ours (shared file)
 
     @property
     def typical(self) -> str:
@@ -81,8 +82,9 @@ class Pdk:
         self.models: str = ng.get("models", "")
         self.families = [Family(f["name"], f.get("label", f["name"]), f["lib"], f.get("file", ""),
                                 list(f.get("sections", [])), dict(f.get("montecarlo", {})),
-                                dict(f.get("with", {})))
+                                dict(f.get("with", {})), bool(f.get("known_only", False)))
                          for f in ng.get("family", [])]
+        self.selftest: dict = dict(data.get("selftest", {}))
 
     def __repr__(self) -> str:
         return f"Pdk({self.name!r}, {str(self.root)!r})"

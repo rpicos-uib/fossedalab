@@ -494,7 +494,7 @@ def cmd_status(ws: Workspace, args) -> int:
 def cmd_selftest(ws: Workspace, args) -> int:
     from .selftest import run_selftest
 
-    return run_selftest(Path(args.dir) if args.dir else None)
+    return run_selftest(Path(args.dir) if args.dir else None, args.pdk)
 
 
 # --- small helpers ------------------------------------------------------------------
@@ -714,8 +714,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("status", help="verification status of every cell").set_defaults(func=cmd_status)
 
-    s = sub.add_parser("selftest", help="check every tool and flow on real IHP data")
+    s = sub.add_parser("selftest", help="check every tool and flow on real PDK data (an inverter)")
     s.add_argument("--dir", help="where to build the test workspace (default: a temp dir)")
+    s.add_argument("--pdk", help="the PDK to test (default ihp-sg13g2; see: fossedalab pdks)")
     s.set_defaults(func=cmd_selftest)
     return p
 

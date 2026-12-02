@@ -1,0 +1,82 @@
+# FOSSEDAlab description of IHP SG13CMOS5L (CMOS only; see ihp-sg13g2.toml for each key).
+# Paths are relative to `root`, a folder in the open_pdks layout
+# (libs.tech/<tool>, libs.ref/<library>/<format>). In commands,
+# {root} {python} {gds} {cell} {cdl} {out} are filled in by FOSSEDAlab.
+
+name  = "ihp-sg13cmos5l"
+title = "IHP SG13CMOS5L (130 nm CMOS)"
+root  = "$PDK_ROOT/ihp-sg13cmos5l"
+vdd   = 1.2
+std_cells = "sg13cmos5l_stdcell"
+devices = ["sg13cmos5l_pr/"]              # symbol prefixes of the PDK's devices
+
+[xschem]
+rc = "libs.tech/xschem/xschemrc"
+# Where the hierarchy browser looks for symbols, after the workspace's libraries.
+symbol_dirs = ["libs.tech/xschem", "libs.tech/xschem/sg13cmos5l_pr",
+               "libs.tech/xschem/sg13cmos5l_stdcells"]
+
+# Read-only libraries shown in the Library Manager. `dir`: the first that exists.
+[[xschem.library]]
+name  = "sg13cmos5l_pr"
+dir   = ["libs.tech/xschem/sg13cmos5l_pr"]
+about = "IHP SG13CMOS5L primitive devices (transistors, R, C, ...)"
+
+[[xschem.library]]
+name  = "sg13cmos5l_stdcell"
+dir   = ["libs.tech/xschem/sg13cmos5l_stdcells"]
+layout = "libs.ref/sg13cmos5l_stdcell/gds/sg13cmos5l_stdcell.gds"
+about = "IHP SG13CMOS5L standard cells (logic gates)"
+
+[[xschem.library]]
+name  = "tests"
+dir   = ["libs.tech/xschem/tests"]
+about = "IHP example testbenches (read only: copy a cell to edit it)"
+examples = true
+
+[ngspice]
+init_dir = "libs.tech/ngspice"
+# The model line a new testbench gets (the corners change its section).
+models = ".lib cornerMOSlv.lib mos_tt"
+
+# Model files whose section a corner chooses. The first family is in every
+# testbench; the others are changed only when the testbench uses them.
+# montecarlo: the section for each kind of variation ({section} = the corner's).
+[[ngspice.family]]
+name     = "mos"
+label    = "MOS"
+lib      = 'cornerMOS(?:lv|hv)\.lib'
+file     = "cornerMOSlv.lib"
+sections = ["mos_tt", "mos_ss", "mos_ff", "mos_sf", "mos_fs"]
+montecarlo = { mismatch = "{section}_mismatch", process = "{section}_stat" }
+
+[[ngspice.family]]
+name     = "res"
+label    = "RES"
+lib      = 'cornerRES\.lib'
+file     = "cornerRES.lib"
+sections = ["res_typ", "res_bcs", "res_wcs"]
+montecarlo = { mismatch = "{section}_mismatch", process = "res_stat" }
+
+[klayout]
+tech = "sg13cmos5l"
+drc  = "{python} {root}/libs.tech/klayout/tech/drc/run_drc.py --path={gds} --topcell={cell} --run_dir={out}"
+drc_no_density = "--no_density"
+drc_antenna    = "--antenna"
+# Substrate/well taps (ptap1, ntap1) are not drawn in schematics: they only
+# connect the bulk, so they are not extracted as devices.
+lvs  = "{python} {root}/libs.tech/klayout/tech/lvs/run_lvs.py --layout={gds} --netlist={cdl} --topcell={cell} --run_dir={out} --disable_tap_extraction"
+
+[magic]
+rc = "libs.tech/magic/ihp-sg13cmos5l.magicrc"
+
+# fossedalab selftest --pdk: an inverter whose schematic is built from these
+# devices and whose layout is the standard cell's (same sizes, so LVS matches).
+[selftest]
+vdd = 1.2
+layout = "libs.ref/sg13cmos5l_stdcell/gds/sg13cmos5l_stdcell.gds"
+# pins: the standard cell's (in, out, vdd, vss, and vdd_bulk/vss_bulk if separate)
+pins = { in = "A", out = "Y", vdd = "VDD", vss = "VSS" }
+layout_cell = "sg13cmos5l_inv_1"
+nmos = { symbol = "sg13cmos5l_pr/sg13_lv_nmos.sym", l = "0.13u", w = "0.74u", ng = "1", m = "1", model = "sg13_lv_nmos", spiceprefix = "X" }
+pmos = { symbol = "sg13cmos5l_pr/sg13_lv_pmos.sym", l = "0.13u", w = "1.12u", ng = "1", m = "1", model = "sg13_lv_pmos", spiceprefix = "X" }

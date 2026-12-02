@@ -148,6 +148,7 @@ class MainWindow:
         if config.TUTORIAL_URL:
             h.add_command(label="Tutorial", command=lambda: webbrowser.open(config.TUTORIAL_URL))
         h.add_command(label="Quick guide", command=self.quick_guide)
+        h.add_command(label="PDKs...", command=self.show_pdks)
         h.add_command(label="About", command=lambda: messagebox.showinfo(
             "FOSSEDAlab", f"FOSSEDAlab {__version__}\nIC design manager\nPDK: {self.ws.pdk.title}\n{self.ws.pdk.root}",
             parent=self.root))
@@ -1028,6 +1029,10 @@ class MainWindow:
         from .supervisor import RosterWindow
 
         RosterWindow(self.root, self.home_ws, on_open=self.switch_student, course=self.course)
+
+    def show_pdks(self) -> None:
+        from .pdks_window import PdksWindow
+        PdksWindow(self.root, self.ws.pdk_name)
 
     def quick_guide(self) -> None:
         messagebox.showinfo("FOSSEDAlab quick guide", QUICK_GUIDE, parent=self.root)
