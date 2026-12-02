@@ -15,7 +15,7 @@ post-layout simulation, corners and Monte Carlo, with xschem, ngspice,
 OpenVAF, KLayout and Magic, managed by the FOSSEDAlab Library Manager.
 
 The tutorial online: https://memristors.uib.es/index.php/education/fosslab/
-Source: https://github.com/rpicos-uib/fosslab
+Source: https://github.com/rpicos-uib/fossedalab
 
 Shortcodes:
 * [fossedalab_tutorial] all chapters with navigation (?fl=<slug> picks one)
