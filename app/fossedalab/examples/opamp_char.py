@@ -175,16 +175,20 @@ def _mc(runs: int = 100) -> MonteCarlo:
     return MonteCarlo(runs=runs, variation="mismatch", seed=1, jobs=8)
 
 
-VARS = {"vdd": "1.2", "vcm": "0.8", "ibias": "10u", "cl": "1p", "vos": "0"}
+_VARS = {"vdd": "1.2", "vcm": "0.8", "ibias": "10u", "cl": "1p", "vos": "0"}
 
 
 def setups() -> dict[tuple[str, str], Setup]:
     """(testbench, setup name): setup."""
 
+    k = opamp.KIT
+    VARS = opamp._vars(_VARS)
+    vout = (round(k.vcm - 0.2, 6), round(k.vcm + 0.2, 6))          # around VCM
+
     off = opamp.offset_setup()
     off.outputs += [
-        Output("pdiss", "Power", None, 100, 1e6, "uW", "-v(vdd) * i(vvdd)"),
-        Output("idd", "Supply current", None, 100, 1e6, "uA", "-i(vvdd)"),
+        Output("pdiss", "Power", None, k.pdiss_max, 1e6, "uW", "-v(vdd) * i(vvdd)"),
+        Output("idd", "Supply current", None, k.idd_max, 1e6, "uA", "-i(vvdd)"),
     ]
     ol = opamp.ol_setup()
     ol.outputs += [
@@ -193,31 +197,32 @@ def setups() -> dict[tuple[str, str], Setup]:
     ]
     out = {("tb_opamp_offset", "full"): off, ("tb_opamp_ol", "full"): ol}
     out[("tb_opamp_cmrr", "")] = Setup(
-        variables={**VARS, "a0": "57.6"},
-        outputs=[Output("vout", "Output DC level", 0.6, 1.0, 1.0, "V"),
+        variables={**VARS, "a0": opamp._vars({"a0": "57.6"})["a0"]},
+        outputs=[Output("vout", "Output DC level", *vout, 1.0, "V"),
                  Output("acm", "Common-mode gain", None, None, 1.0, "dB"),
                  Output("cmrr", "CMRR (10 Hz)", 60, None, 1.0, "dB")],
         wave="vdb(out)", wave_logx=True, corners=_corners(), montecarlo=_mc())
     out[("tb_opamp_psrr", "")] = Setup(
-        variables={**VARS, "a0": "57.6"},
-        outputs=[Output("vout", "Output DC level", 0.6, 1.0, 1.0, "V"),
+        variables={**VARS, "a0": opamp._vars({"a0": "57.6"})["a0"]},
+        outputs=[Output("vout", "Output DC level", *vout, 1.0, "V"),
                  Output("asup", "Supply-to-output gain", None, None, 1.0, "dB"),
                  Output("psrr", "PSRR+ (10 Hz)", 50, None, 1.0, "dB")],
         wave="vdb(out)", wave_logx=True, corners=_corners(), montecarlo=_mc())
     out[("tb_opamp_noise", "")] = Setup(
         variables=dict(VARS),
-        outputs=[Output("vn1k", "Input noise at 1 kHz", None, 500, 1e9, "nV/√Hz"),
+        outputs=[Output("vn1k", "Input noise at 1 kHz", None, opamp.KIT.vn1k_max, 1e9, "nV/√Hz"),
                  Output("vn1m", "Input noise at 1 MHz", None, 50, 1e9, "nV/√Hz")],
         wave="noise1.inoise_spectrum", wave_logx=True, wave_logy=True, corners=_corners(), montecarlo=_mc())
     out[("tb_opamp_icmr", "")] = Setup(
-        variables={"vdd": "1.2", "vcm": "0.8", "ibias": "10u", "cl": "1p", "a0": "57.6", "ugf": "16.2e6"},
-        outputs=[Output("vin_lo", "Input common-mode range, low", None, 0.5, 1.0, "V"),
-                 Output("vin_hi", "Input common-mode range, high", 0.9, None, 1.0, "V")],
+        variables=opamp._vars({"vdd": "1.2", "vcm": "0.8", "ibias": "10u", "cl": "1p", "a0": "57.6",
+                               "ugf": "16.2e6"}),
+        outputs=[Output("vin_lo", "Input common-mode range, low", None, k.vin_lo_max, 1.0, "V"),
+                 Output("vin_hi", "Input common-mode range, high", k.vin_hi_min, None, 1.0, "V")],
         wave="g1m", corners=_corners(), montecarlo=_mc())
     out[("tb_opamp_swing", "")] = Setup(
         variables=dict(VARS),
-        outputs=[Output("vout_lo", "Output swing, low", None, 0.3, 1.0, "V"),
-                 Output("vout_hi", "Output swing, high", 0.9, None, 1.0, "V")],
+        outputs=[Output("vout_lo", "Output swing, low", None, k.vout_lo_max, 1.0, "V"),
+                 Output("vout_hi", "Output swing, high", k.vout_hi_min, None, 1.0, "V")],
         wave="v(out)", corners=_corners(), montecarlo=_mc())
     return out
 
@@ -311,8 +316,8 @@ def build_guide(ws: Workspace, lib: str = "opamp_tut", dst: str = "work"):
     # 13.1: setup full of tb_offset, with power and supply current
     s = Setup.load(ws, dst, "tb_offset")
     s.outputs = [o for o in s.outputs if o.name not in ("pdiss", "idd")] + [
-        Output("pdiss", "Power", None, 100, 1e6, "uW", "-v(vdd) * i(vvdd)"),
-        Output("idd", "Supply current", None, 100, 1e6, "uA", "-i(vvdd)")]
+        Output("pdiss", "Power", None, opamp.KIT.pdiss_max, 1e6, "uW", "-v(vdd) * i(vvdd)"),
+        Output("idd", "Supply current", None, opamp.KIT.idd_max, 1e6, "uA", "-i(vvdd)")]
     s.save(ws, dst, "tb_offset", "full")
     # 13.2: setup full of tb_ol, with the gain margin
     s = Setup.load(ws, dst, "tb_ol")

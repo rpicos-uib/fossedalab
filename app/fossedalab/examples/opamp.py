@@ -25,21 +25,135 @@ voltage, cancelling the systematic offset to first order.
 
 from __future__ import annotations
 
+import re
+from dataclasses import dataclass, field
 from pathlib import Path
 
-from .. import hierarchy, views, xschemfile
+from .. import hierarchy, pdks, views, xschemfile
 from ..simenv import Corner, MonteCarlo, Output, Setup
 from ..workspace import Workspace
 
 HERE = Path(__file__).resolve().parent
 
-MOS = {  # name: (type, W um, L um, fingers)
+
+# --- what changes from one PDK to another ---------------------------------------------------
+
+@dataclass(frozen=True)
+class Kit:
+    """The example in one PDK: devices, supply and levels, specifications.
+    IHP SG13G2 is the tutorial's; the texts and values below are written for it,
+    and _k() / _vars() adapt them to another PDK's kit."""
+
+    pdk: str
+    title: str
+    nmos: str                      # symbol
+    pmos: str
+    nmodel: str
+    pmodel: str
+    mos_keys: tuple[str, ...]      # W, L, fingers, multiplier, as the symbols spell them
+    um: str                        # how sizes are written: "u" (8u) or "" (8, in um)
+    cap: str
+    cap_props: tuple[tuple[str, str], ...]     # the Miller cap's properties; {side} = its side
+    cc_side: float
+    models: str
+    vdd: float = 1.2
+    vcm: float = 0.8
+    vlow: float = 0.7
+    vhigh: float = 1.0
+    pdiss_max: float = 100         # uW
+    idd_max: float = 100           # uA
+    a0_min: float = 55
+    va: dict = field(default_factory=dict)       # the Verilog-A model's starting values
+    # limits of the characterisation (chapter 13): input range low <= / high >=, swing low <= / high >=
+    vin_lo_max: float = 0.5
+    vin_hi_min: float = 0.9
+    vout_lo_max: float = 0.3
+    vout_hi_min: float = 0.9
+    vn1k_max: float = 500          # nV/rtHz at 1 kHz
+    layout: bool = True            # a layout generator exists
+
+
+IHP = Kit("ihp-sg13g2", "IHP SG13G2", "sg13g2_pr/sg13_lv_nmos.sym", "sg13g2_pr/sg13_lv_pmos.sym",
+          "sg13_lv_nmos", "sg13_lv_pmos", ("w", "l", "ng", "m"), "u", "sg13g2_pr/cap_cmim.sym",
+          (("name", "C1"), ("model", "cap_cmim"), ("w", "{side}e-6"), ("l", "{side}e-6"), ("m", "1"),
+           ("spiceprefix", "X")), 24.0,
+          ".lib cornerMOSlv.lib mos_tt\n.lib cornerCAP.lib cap_typ\n",
+          va={"A0dB_mean": "57.6", "GBW_mean": "16.2e6", "VOS_mean": "1.98e-3"})
+
+# sky130: the same transistors, a smaller Miller capacitor (20 um instead of 24),
+# at 1.8 V: 83.7 dB, 17.1 MHz, 61.1 deg, 147 uW (tt, 27 C; sized with the same topology).
+# Its range and swing are narrower than IHP's: limits that every corner meets, as in IHP.
+SKY130 = Kit("sky130A", "SkyWater SKY130", "sky130_fd_pr/nfet_01v8.sym", "sky130_fd_pr/pfet_01v8.sym",
+             "nfet_01v8", "pfet_01v8", ("W", "L", "nf", "mult"), "", "sky130_fd_pr/cap_mim_m3_1.sym",
+             (("name", "C1"), ("model", "cap_mim_m3_1"), ("W", "{side}"), ("L", "{side}"), ("MF", "1"),
+              ("spiceprefix", "X")), 20.0,
+             ".lib $::SKYWATER_MODELS/sky130.lib.spice tt\n",
+             vdd=1.8, vcm=1.0, vlow=0.85, vhigh=1.15, pdiss_max=160, idd_max=100, a0_min=75,
+             va={"A0dB_mean": "84.6", "GBW_mean": "16.8e6", "VOS_mean": "0"},
+             vin_lo_max=0.8, vin_hi_min=1.1, vout_lo_max=0.45, vout_hi_min=1.45, vn1k_max=550,
+             layout=False)
+
+KITS = {k.pdk: k for k in (IHP, SKY130)}
+KIT = IHP
+
+
+def use(pdk: str) -> Kit:
+    """Build the example for ``pdk`` from now on."""
+    global KIT, MODELS
+    if pdk not in KITS:
+        raise ValueError(f"the tutorial's op-amp has no {pdk} version (it has: {', '.join(KITS)})")
+    KIT = KITS[pdk]
+    MODELS = KIT.models
+    return KIT
+
+
+def _g(x: float) -> str:
+    return f"{round(x, 6):g}"
+
+
+def _k(text: str) -> str:
+    """A testbench text written for IHP (1.2 V, VCM 0.8 V, steps 0.7 -> 1.0 V), for the kit's PDK."""
+    if KIT is IHP:
+        return text
+    k = KIT
+    lo20, hi80 = k.vlow + 0.2 * (k.vhigh - k.vlow), k.vhigh - 0.2 * (k.vhigh - k.vlow)
+    for a, b in (("vdd=1.2", f"vdd={_g(k.vdd)}"), ("vcm=0.8", f"vcm={_g(k.vcm)}"),
+                 ("vlow=0.7", f"vlow={_g(k.vlow)}"), ("vhigh=1.0", f"vhigh={_g(k.vhigh)}"),
+                 ("v(out)=0.76", f"v(out)={_g(lo20)}"), ("v(out)=0.94", f"v(out)={_g(hi80)}"),
+                 ("0.18/(", f"{_g(0.6 * (k.vhigh - k.vlow))}/("),
+                 ("vector(121)", f"vector({int(round(k.vdd * 100)) + 1})"),
+                 ("k < 121", f"k < {int(round(k.vdd * 100)) + 1}"),
+                 ("a0=57.6", f"a0={k.va['A0dB_mean']}"), ("ugf=16.2e6", f"ugf={k.va['GBW_mean']}")):
+        text = text.replace(a, b)
+    return text
+
+
+def _vars(d: dict) -> dict:
+    """Design variables written for IHP, for the kit's PDK."""
+    if KIT is IHP:
+        return d
+    rep = {"vdd": _g(KIT.vdd), "vcm": _g(KIT.vcm), "vlow": _g(KIT.vlow), "vhigh": _g(KIT.vhigh),
+           "a0": KIT.va["A0dB_mean"], "ugf": KIT.va["GBW_mean"]}
+    return {k: rep.get(k, v) for k, v in d.items()}
+
+
+def corners(temps=(-40, 27, 125), paired: bool = True) -> list[Corner]:
+    """The PDK's corners at these temperatures (paired: the other families follow the
+    transistors' corner where the PDK says so, e.g. IHP cap_bcs with mos_ff)."""
+    fams = pdks.get(KIT.pdk).families
+    first = fams[0]
+    return [Corner(f"{first.short(m)}_{t:g}C", True,
+                   {f.name: m if f is first else (f.with_.get(m, f.typical) if paired else f.typical)
+                    for f in fams}, t)
+            for m in first.sections for t in temps]
+
+MOS = {  # name: (type, W um, L um, fingers): the same in every PDK
     "M1": ("n", 8, 1, 4), "M2": ("n", 8, 1, 4),
     "M3": ("p", 8, 1, 4), "M4": ("p", 8, 1, 4),
     "M5": ("n", 4, 2, 2), "M8": ("n", 4, 2, 2),
     "M6": ("p", 80, 1, 40), "M7": ("n", 20, 2, 10),
 }
-CC_SIDE = 24.0   # um
+CC_SIDE = 24.0   # um (IHP; KIT.cc_side)
 
 # Pins of the op-amp, in the order of its subcircuit and symbol.
 PINS = ["INP", "INN", "OUT", "IBIAS", "VDD", "VSS"]
@@ -73,11 +187,14 @@ def opamp_symbol() -> str:
 def opamp_schematic(paths) -> str:
     b = xschemfile.SchematicBuilder(lambda ref: hierarchy.resolve_symbol(ref, paths))
 
+    k = KIT
+    kw, kl, kf, km = k.mos_keys
+
     def mos(name: str, x: int, y: int, d: str, g: str, s: str) -> None:
         t, w, l, ng = MOS[name]
-        model = "sg13_lv_nmos" if t == "n" else "sg13_lv_pmos"
-        b.device(f"sg13g2_pr/{model}.sym", x, y,
-                 {"name": name, "l": f"{l}u", "w": f"{w}u", "ng": str(ng), "m": "1",
+        model = k.nmodel if t == "n" else k.pmodel
+        b.device(k.nmos if t == "n" else k.pmos, x, y,
+                 {"name": name, kl: f"{l}{k.um}", kw: f"{w}{k.um}", kf: str(ng), km: "1",
                   "model": model, "spiceprefix": "X"},
                  {"D": d, "G": g, "S": s, "B": "VDD" if t == "p" else "VSS"})
 
@@ -91,15 +208,14 @@ def opamp_schematic(paths) -> str:
     mos("M8", 100, -300, "IBIAS", "IBIAS", "VSS")
     mos("M6", 1000, -700, "OUT", "out1", "VDD")
     mos("M7", 1000, -300, "OUT", "IBIAS", "VSS")
-    b.device("sg13g2_pr/cap_cmim.sym", 800, -550,
-             {"name": "C1", "model": "cap_cmim", "w": f"{CC_SIDE:.1f}e-6", "l": f"{CC_SIDE:.1f}e-6",
-              "m": "1", "spiceprefix": "X"}, {"c0": "out1", "c1": "OUT"})
+    b.device(k.cap, 800, -550, {n: v.format(side=f"{k.cc_side:.1f}") for n, v in k.cap_props},
+             {"c0": "out1", "c1": "OUT"})
     for i, (kind, net) in enumerate((("ipin", "INP"), ("ipin", "INN"), ("ipin", "IBIAS"))):
         b.pin(kind, -100, -700 + 80 * i, net)
     b.pin("opin", 1250, -500, "OUT")
     b.pin("iopin", -100, -400, "VDD")
     b.pin("iopin", -100, -320, "VSS")
-    b.lines.append('T {Two-stage Miller op-amp, IHP SG13G2 (FOSSEDAlab tutorial)} 100 -860 0 0 0.5 0.5 {}')
+    b.lines.append(f'T {{Two-stage Miller op-amp, {k.title} (FOSSEDAlab tutorial)}} 100 -860 0 0 0.5 0.5 {{}}')
     b.lines.append('T {Nets are connected by name: every label with the same name is the same wire.} '
                    '100 -820 0 0 0.3 0.3 {}')
     return b.text()
@@ -164,8 +280,9 @@ def _graph(x: int, y: int, w: int, h: int, props: dict[str, str]) -> str:
     return f"B 2 {x} {y} {x + w} {y + h} {{flags=graph\n{body}}}"
 
 
-def tb_ac_schematic(paths, dut: str, tb: str, control: str = AC_CONTROL, models: str = MODELS,
+def tb_ac_schematic(paths, dut: str, tb: str, control: str = AC_CONTROL, models: str | None = None,
                     title: str = "", graphs: bool = True) -> str:
+    models = KIT.models if models is None else models
     b = xschemfile.SchematicBuilder(lambda ref: hierarchy.resolve_symbol(ref, paths))
     b.device(dut, 600, -350, {"name": "x1"},
              {"INP": "inp", "INN": "inn", "OUT": "out", "IBIAS": "ib", "VDD": "vdd", "VSS": "GND"})
@@ -178,7 +295,7 @@ def tb_ac_schematic(paths, dut: str, tb: str, control: str = AC_CONTROL, models:
     b.device("devices/capa.sym", 400, -550, {"name": "CFB", "value": "1", "m": "1"}, {"p": "inn", "m": "GND"})
     b.code(0, 0, "MODELS", models, models=True)
     # the model card makes the MODELS block wide: keep the control block clear of it
-    b.code(300, 0, "NGSPICE", control.replace("{tb}", tb))
+    b.code(300, 0, "NGSPICE", _k(control.replace("{tb}", tb)))
     b.lines.append(f"T {{{title or 'Open-loop AC: RFB-CFB close the loop for DC only'}}} 100 -700 0 0 0.4 0.4 {{}}")
     if not graphs:
         return b.text()
@@ -208,8 +325,8 @@ def tb_follower_schematic(paths, tb: str, vin: str, control: str, title: str, gr
     b.device("devices/isource.sym", 250, -350, {"name": "IB", "value": "{ibias}"}, {"p": "vdd", "m": "ib"})
     b.device("devices/vsource.sym", 400, -200, {"name": "VIN", "value": vin}, {"p": "inp", "m": "GND"})
     b.device("devices/capa.sym", 850, -250, {"name": "CL", "value": "{cl}", "m": "1"}, {"p": "out", "m": "GND"})
-    b.code(0, 0, "MODELS", MODELS, models=True)
-    b.code(300, 0, "NGSPICE", control.replace("{tb}", tb))
+    b.code(0, 0, "MODELS", KIT.models, models=True)
+    b.code(300, 0, "NGSPICE", _k(control.replace("{tb}", tb)))
     b.lines.append(f"T {{{title}}} 100 -700 0 0 0.4 0.4 {{}}")
     if graph:
         b.lines.append(_graph(1000, -700, 700, 380, graph))
@@ -219,7 +336,7 @@ def tb_follower_schematic(paths, tb: str, vin: str, control: str, title: str, gr
 def tb_tran_schematic(paths, tb: str) -> str:
     return tb_follower_schematic(paths, tb, "pulse({vlow} {vhigh} 1u 1n 1n 1u 2u)", TRAN_CONTROL,
                                  "Unity-gain follower: slew rate and settling", {
-        "y1": "0.6", "y2": "1.1", "divy": "5", "subdivy": "1", "x1": "0", "x2": "4e-6", "divx": "8",
+        "y1": _g(KIT.vlow - 0.1), "y2": _g(KIT.vhigh + 0.1), "divy": "5", "subdivy": "1", "x1": "0", "x2": "4e-6", "divx": "8",
         "subdivx": "1", "node": '"inp\nout"', "color": "4 7", "dataset": "-1", "unitx": "1",
         "sim_type": "tran", "autoload": "1", "rawfile": f"[fossedalab_simdir]/{tb}.raw"})
 
@@ -281,8 +398,8 @@ def tb_open_loop_schematic(paths, tb: str, dut: str, control: str, title: str,
     b.device("devices/vsource.sym", 400, -200, {"name": "VIN", "value": vin}, {"p": "inp", "m": "GND"})
     b.device("devices/vsource.sym", 400, -500, {"name": "VINN", "value": vinn}, {"p": "inn", "m": "GND"})
     b.device("devices/capa.sym", 850, -250, {"name": "CL", "value": "{cl}", "m": "1"}, {"p": "out", "m": "GND"})
-    b.code(0, 0, "MODELS", MODELS, models=True)
-    b.code(300, 0, "NGSPICE", control.replace("{tb}", tb))
+    b.code(0, 0, "MODELS", KIT.models, models=True)
+    b.code(300, 0, "NGSPICE", _k(control.replace("{tb}", tb)))
     b.lines.append(f"T {{{title}}} 100 -700 0 0 0.4 0.4 {{}}")
     if graph:
         b.lines.append(_graph(1000, -700, 600, 300, {**graph, "rawfile": f"[fossedalab_simdir]/{tb}.raw"}))
@@ -320,36 +437,32 @@ VA_PARAMS = {"A0dB": "agauss(A0dB_mean, A0dB_sd, 1)", "GBW": "agauss(GBW_mean, G
 
 def ac_setup() -> Setup:
     return Setup(
-        variables={"vdd": "1.2", "vcm": "0.8", "ibias": "10u", "cl": "1p"},
+        variables=_vars({"vdd": "1.2", "vcm": "0.8", "ibias": "10u", "cl": "1p"}),
         outputs=[
-            Output("a0", "DC gain", 55, None, 1.0, "dB"),
+            Output("a0", "DC gain", KIT.a0_min, None, 1.0, "dB"),
             Output("ugf", "Unity-gain frequency", 15, None, 1e-6, "MHz"),
             Output("pm", "Phase margin", 55, None, 1.0, "deg"),
             Output("vos", "Output offset (follower)", -5, 5, 1e3, "mV"),
-            Output("pdiss", "Power", None, 100, 1e6, "uW"),
+            Output("pdiss", "Power", None, KIT.pdiss_max, 1e6, "uW"),
             # defined here, not in the testbench: the tool adds it to the netlist
             Output("g1m", "Gain at 1 MHz", 20, None, 1.0, "dB", "meas ac g1m find vdb(out) at=1e6"),
         ],
         wave="vdb(out)", wave_logx=True,
-        corners=[Corner(f"{m[4:]}_{t:g}C", True,
-                        {"mos": m, "cap": {"mos_ff": "cap_bcs", "mos_ss": "cap_wcs"}.get(m, "cap_typ"),
-                         "res": "res_typ"}, t)
-                 for m in ("mos_tt", "mos_ss", "mos_ff", "mos_sf", "mos_fs") for t in (-40, 27, 125)],
+        corners=corners(),
         montecarlo=MonteCarlo(runs=200, variation="mismatch", seed=1, jobs=8),
     )
 
 
 def tran_setup() -> Setup:
     return Setup(
-        variables={"vdd": "1.2", "vlow": "0.7", "vhigh": "1.0", "ibias": "10u", "cl": "1p"},
+        variables=_vars({"vdd": "1.2", "vlow": "0.7", "vhigh": "1.0", "ibias": "10u", "cl": "1p"}),
         outputs=[
             Output("srp", "Slew rate, rising", 10, None, 1e-6, "V/us"),
             Output("srn", "Slew rate, falling", 10, None, 1e-6, "V/us"),
             Output("tsettle", "Settling to 1 mV", None, 0.25, 1e6, "us"),
         ],
         wave="v(out)",
-        corners=[Corner(f"{m[4:]}_27C", True, {"mos": m, "cap": "cap_typ", "res": "res_typ"}, 27)
-                 for m in ("mos_tt", "mos_ss", "mos_ff", "mos_sf", "mos_fs")],
+        corners=corners((27,), paired=False),
         montecarlo=MonteCarlo(runs=100, variation="mismatch", seed=1, jobs=8),
     )
 
@@ -360,7 +473,7 @@ def _corners15() -> list[Corner]:
 
 def offset_setup() -> Setup:
     return Setup(
-        variables={"vdd": "1.2", "vcm": "0.8", "ibias": "10u", "cl": "1p"},
+        variables=_vars({"vdd": "1.2", "vcm": "0.8", "ibias": "10u", "cl": "1p"}),
         outputs=[Output("vos", "Offset (input-referred)", -5, 5, 1e3, "mV")],
         corners=_corners15(),
         montecarlo=MonteCarlo(runs=100, variation="mismatch", seed=1, jobs=8),
@@ -369,10 +482,10 @@ def offset_setup() -> Setup:
 
 def ol_setup() -> Setup:
     return Setup(
-        variables={"vdd": "1.2", "vcm": "0.8", "ibias": "10u", "cl": "1p", "vos": "0"},
+        variables=_vars({"vdd": "1.2", "vcm": "0.8", "ibias": "10u", "cl": "1p", "vos": "0"}),
         outputs=[
-            Output("vout", "Output DC level", 0.6, 1.0, 1.0, "V"),
-            Output("a0", "DC gain", 55, None, 1.0, "dB"),
+            Output("vout", "Output DC level", round(KIT.vcm - 0.2, 6), round(KIT.vcm + 0.2, 6), 1.0, "V"),
+            Output("a0", "DC gain", KIT.a0_min, None, 1.0, "dB"),
             Output("ugf", "Unity-gain frequency", 15, None, 1e-6, "MHz"),
             Output("pm", "Phase margin", 55, None, 1.0, "deg"),
         ],
@@ -405,9 +518,9 @@ def va_setup(lib: str = "opamp_tut") -> Setup:
 
     s = ac_setup()
     s.outputs = [o for o in s.outputs if o.name not in ("pdiss", "g1m")]
-    s.variables = {"vdd": "1.2", "vcm": "0.8", "ibias": "10u", "cl": "1p",
-                   "A0dB_mean": "57.6", "A0dB_sd": "0", "GBW_mean": "16.2e6", "GBW_sd": "0",
-                   "VOS_mean": "1.98e-3", "VOS_sd": "0"}
+    s.variables = {**_vars({"vdd": "1.2", "vcm": "0.8", "ibias": "10u", "cl": "1p"}),
+                   "A0dB_mean": KIT.va["A0dB_mean"], "A0dB_sd": "0", "GBW_mean": KIT.va["GBW_mean"], "GBW_sd": "0",
+                   "VOS_mean": KIT.va["VOS_mean"], "VOS_sd": "0"}
     s.corners = []
     s.montecarlo = MonteCarlo(runs=200, variation="mismatch", seed=1, jobs=8)
     s.set_binding(views.key(lib, "opamp"), views.Binding(views.VERILOGA, dict(VA_PARAMS)))
@@ -419,6 +532,7 @@ def va_setup(lib: str = "opamp_tut") -> Setup:
 def build(ws: Workspace, lib: str = "opamp_tut", with_layout: bool = True) -> list[str]:
     """Create (or refresh) the reference library in ``ws``. Returns what it did."""
 
+    use(ws.pdk_name)
     done = []
     if lib not in [l.name for l in ws.libraries()]:
         ws.add_library(lib)
@@ -434,7 +548,7 @@ def build(ws: Workspace, lib: str = "opamp_tut", with_layout: bool = True) -> li
     d = cell("opamp")
     (d / "opamp.sch").write_text(opamp_schematic(paths))
     (d / "opamp.sym").write_text(opamp_symbol())
-    (d / "opamp.md").write_text(__doc__ or "")
+    (d / "opamp.md").write_text(__doc__ if KIT is IHP else _doc_other())
     done.append("opamp: schematic, symbol")
 
     paths = hierarchy.search_path(ws)   # the new symbol is now findable
@@ -463,7 +577,9 @@ def build(ws: Workspace, lib: str = "opamp_tut", with_layout: bool = True) -> li
     va_setup(lib).save(ws, lib, "tb_opamp_ac", "model")
     done.append("opamp: Verilog-A view; tb_opamp_ac: setup 'model' that simulates it")
 
-    if with_layout:
+    if with_layout and not KIT.layout:
+        done.append(f"no layout: the example has no layout generator for {KIT.title} yet")
+    elif with_layout:
         from . import opamp_layout
         gds = library.path / "opamp" / "opamp.gds"
         opamp_layout.build(gds)
@@ -471,11 +587,25 @@ def build(ws: Workspace, lib: str = "opamp_tut", with_layout: bool = True) -> li
     return done
 
 
+def _doc_other() -> str:
+    """opamp.md for another PDK than IHP: what differs from the tutorial's sizing."""
+    k = KIT
+    return (f"The tutorial's worked example: a two-stage Miller op-amp in {k.title}.\n\n"
+            f"The same topology and transistor sizes as in IHP SG13G2 ({k.nmodel} / {k.pmodel}),\n"
+            f"with a Miller capacitor of {k.cc_side:g} um x {k.cc_side:g} um ({k.cap}),\n"
+            f"at VDD = {_g(k.vdd)} V, VCM = {_g(k.vcm)} V, CL = 1 pF, IBIAS = 10 uA.\n"
+            f"Specifications: DC gain >= {_g(k.a0_min)} dB, UGF >= 15 MHz, phase margin >= 55 deg,\n"
+            f"power <= {_g(k.pdiss_max)} uW.\n")
+
+
 def write_solution(ws: Workspace, lib: str = "opamp_tut") -> Path:
     """The exercise's solution, for teachers: the two-pole model, a second
     Verilog-A view of cell opamp, and the setup "model_2pole" of tb_opamp_ac
     that simulates it (what the students are asked to build)."""
 
+    use(ws.pdk_name)
+    if KIT is not IHP:
+        raise ValueError(f"the exercise's solution is calibrated on the IHP SG13G2 op-amp: none for {KIT.title} yet")
     library = ws.library(lib)
     va = library.path / "opamp" / "opamp_2pole.va"
     va.write_text(va_source(two_poles=True))

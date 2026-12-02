@@ -321,6 +321,12 @@ fossedalab selftest --pdk sky130A
      than the checked ones (model fits, corner tables, sweeps, worked answers), so a
      sky130 version is a chapter of its own (`content/pdk/sky130A/`), written from a sky130
      run, not the IHP text with some numbers swapped.
+   * Done (7.2): `examples/opamp.py` takes a kit per PDK (devices, Miller cap, models,
+     supply, specs). sky130A: the IHP sizes with a 20 um Miller cap, at 1.8 V and VCM 1.0 V:
+     83.7 dB, 17.1 MHz, 61.1 deg, 147 uW (tt, 27 C); like IHP, only the 15 MHz UGF fails, at
+     125 C. Specs of its own: power <= 160 uW, A0 >= 75 dB, input range 0.8 / 1.1 V, swing
+     0.45 / 1.45 V, noise <= 550 nV/rtHz at 1 kHz (every corner passes, as with IHP). No
+     layout, and no exercise solution, for sky130 yet. The IHP example is unchanged.
    * Each PDK adds about 10 minutes to `fossedalab shots`, and that run is the
      strictest test of steps 4–5 on a real design.
    * The videos stay IHP.
