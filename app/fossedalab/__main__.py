@@ -495,10 +495,14 @@ def cmd_shots(ws: Workspace, args) -> int:
     if rc != 0:
         print(f"fossedalab: the capture failed (code {rc}), log in {out / 'shots.log'}", file=sys.stderr)
         return rc
-    print(f"\n{'':34s}{'this machine':>28s}   tutorial")
-    for label, here, quoted in capture.compare(out):
-        print(f"{label:34s}{here:>28s}   {quoted}{'' if here == quoted else '   <-- differs'}")
-    print(f"\nscreenshots: {out / 'screenshots'}   all numbers: {out / 'work' / 'results.json'}")
+    print(f"\n{'':46s}{'this machine':>24s}   tutorial")
+    rows = capture.compare(out)
+    for label, here, quoted in rows:
+        print(f"{label:46s}{here:>24s}   {quoted}{'' if here == quoted else '   <-- differs'}")
+    differ = sum(1 for _, here, quoted in rows if here != quoted)
+    values = capture.write_values(out)
+    print(f"\n{len(rows)} values, {differ} differ from the tutorial's (content/values/ihp-sg13g2.json)")
+    print(f"screenshots: {out / 'screenshots'}   values: {values}   all numbers: {out / 'work' / 'results.json'}")
     return 0
 
 

@@ -73,3 +73,7 @@
 }
 .fossedalab .fl-n { display: inline-block; min-width: 1.5em; height: 1.5em; line-height: 1.5em; border-radius: 50%;
   background: #d62728; color: #fff; font-weight: 700; font-size: .85rem; text-align: center; }
+
+/* PDK selector (only when the tutorial has several PDKs) */
+.fossedalab .fossedalab-pdk { margin: 0 0 1em; font-size: 0.95em; }
+.fossedalab .fossedalab-pdk a, .fossedalab .fossedalab-pdk strong { margin-left: 0.6em; }

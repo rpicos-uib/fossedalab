@@ -18,7 +18,19 @@
     return Promise.resolve();
   }
 
+  // The PDK chosen in the selector is remembered for the next visits (the plugin reads the cookie).
+  function rememberPdk() {
+    var links = document.querySelectorAll('.fossedalab-pdk a[data-pdk]');
+    Array.prototype.forEach.call(links, function (a) {
+      a.addEventListener('click', function () {
+        document.cookie = 'fossedalab_pdk=' + encodeURIComponent(a.getAttribute('data-pdk')) +
+          ';path=/;max-age=31536000;SameSite=Lax';
+      });
+    });
+  }
+
   function init() {
+    rememberPdk();
     var blocks = document.querySelectorAll('.fossedalab pre');
     Array.prototype.forEach.call(blocks, function (pre) {
       if (pre.querySelector('.fl-copy') || pre.classList.contains('fl-nocopy')) { return; }

@@ -10,6 +10,26 @@ fail=0
 echo "== the old name (FOSSLab): settings, workspaces, commands"
 python3 "$HERE/test_rename.py" > "$TMP/rename.txt" || fail=1
 grep -v '^PASS' "$TMP/rename.txt"
+echo "== the WordPress plugin: chapters, PDK selector (PHP)"
+if command -v php >/dev/null; then
+    # placeholders filled, values present, PDK fallback and selector (a change of the
+    # rendering itself is checked against a snapshot by hand: test_plugin.php snapshot/check)
+    php "$HERE/test_plugin.php" snapshot "$TMP/plugin_ref" >/dev/null
+    php "$HERE/test_plugin.php" check "$TMP/plugin_ref" > "$TMP/plugin.txt" || fail=1
+    grep -v '^PASS' "$TMP/plugin.txt"
+    # a copy of the plugin with a second PDK
+    D=$TMP/plugin_demo; cp -r "$ROOT/wordpress/fossedalab-tutorial" "$D"
+    mkdir -p "$D/content/pdk/demo" "$D/content/img/demo"
+    printf '[{"pdk": "ihp-sg13g2", "title": "IHP SG13G2"}, {"pdk": "demo", "title": "Demo PDK"}]\n' > "$D/content/pdks.json"
+    printf '{"a0": "12.34"}\n' > "$D/content/values/demo.json"
+    printf '<p>DEMO CHAPTER a0={{v:a0}}</p><img src="{{img}}/lm_tour.png"><img src="{{img}}/xschem_tb_ac.png">\n' \
+        > "$D/content/pdk/demo/03-simulation.html"
+    cp "$D/content/img/lm_tour.png" "$D/content/img/demo/"
+    FL_PLUGIN=$D php "$HERE/test_plugin.php" demo > "$TMP/plugin_demo.txt" || fail=1
+    grep -v '^PASS' "$TMP/plugin_demo.txt"
+else
+    echo "(php not installed: skipped)"
+fi
 echo "== PDK descriptions (share/pdks)"
 "$RUN" python3 "$HERE/test_pdks.py" > "$TMP/pdks.txt" || fail=1
 grep -v '^PASS' "$TMP/pdks.txt"

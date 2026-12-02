@@ -3,7 +3,7 @@
  * Plugin Name:       FOSSEDAlab Tutorial
  * Plugin URI:        https://memristors.uib.es/index.php/education/fosslab/
  * Description:       The analog design flow with free tools and the IHP SG13G2 open PDK: an op-amp from schematic to post-layout simulation. Insert with [fossedalab_tutorial] (all chapters, with navigation) or [fossedalab_chapter slug="..."].
- * Version:           0.2.0
+ * Version:           0.3.0
  * Requires at least: 5.8
  * Requires PHP:      7.4
  * Author:            R. Picos (Universitat de les Illes Balears)
@@ -15,7 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'FOSSEDALAB_TUT_VERSION', '0.2.0' );
+define( 'FOSSEDALAB_TUT_VERSION', '0.3.0' );
 define( 'FOSSEDALAB_TUT_DIR', plugin_dir_path( __FILE__ ) );
 define( 'FOSSEDALAB_TUT_URL', plugin_dir_url( __FILE__ ) );
 
@@ -83,8 +83,71 @@ function fossedalab_tut_vars() {
 	);
 }
 
-function fossedalab_tut_render_chapter_body( $chapter ) {
-	$file = FOSSEDALAB_TUT_DIR . 'content/' . basename( $chapter['file'] );
+/* --- PDKs: the same tutorial with another PDK's pictures and values ---------------
+ *
+ * content/pdks.json        the tutorial's PDKs, the default first:
+ *                          [{"pdk": "ihp-sg13g2", "title": "IHP SG13G2"},
+ *                           {"pdk": "sky130A", "title": "SkyWater SKY130", "chapters": ["simulation", ...]}]
+ * content/values/<pdk>.json  {"a0": "57.61", ...}: {{v:a0}} in the chapters (written by fossedalab shots)
+ * content/pdk/<pdk>/<file>   that PDK's own version of a chapter (else the default's, with a note)
+ * content/img/<pdk>/<image>  that PDK's picture (else the default's)
+ */
+
+function fossedalab_tut_pdks() {
+	static $pdks = null;
+	if ( null === $pdks ) {
+		$pdks = array();
+		$data = json_decode( (string) @file_get_contents( FOSSEDALAB_TUT_DIR . 'content/pdks.json' ), true );
+		foreach ( is_array( $data ) ? $data : array() as $p ) {
+			if ( ! empty( $p['pdk'] ) ) {
+				$pdks[ $p['pdk'] ] = $p;
+			}
+		}
+		if ( ! $pdks ) {
+			$pdks = array( 'ihp-sg13g2' => array( 'pdk' => 'ihp-sg13g2', 'title' => 'IHP SG13G2' ) );
+		}
+	}
+	return $pdks;
+}
+
+function fossedalab_tut_default_pdk() {
+	return array_keys( fossedalab_tut_pdks() )[0];
+}
+
+/** The PDK to show: the link's choice, then the reader's last one (cookie), then the page's. */
+function fossedalab_tut_current_pdk( $fixed = '' ) {
+	$pdks = fossedalab_tut_pdks();
+	$want = '';
+	if ( $fixed ) {
+		$want = $fixed;
+	} elseif ( isset( $_GET['fl_pdk'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification
+		$want = sanitize_text_field( wp_unslash( $_GET['fl_pdk'] ) ); // phpcs:ignore WordPress.Security.NonceVerification
+	} elseif ( isset( $_COOKIE['fossedalab_pdk'] ) ) {
+		$want = sanitize_text_field( wp_unslash( $_COOKIE['fossedalab_pdk'] ) );
+	}
+	return isset( $pdks[ $want ] ) ? $want : fossedalab_tut_default_pdk();
+}
+
+/** The values {{v:key}} for a PDK: its own, over the default PDK's. */
+function fossedalab_tut_values( $pdk ) {
+	static $cache = array();
+	if ( ! isset( $cache[ $pdk ] ) ) {
+		$read = function ( $p ) {
+			$file = FOSSEDALAB_TUT_DIR . 'content/values/' . basename( $p ) . '.json';
+			$data = is_readable( $file ) ? json_decode( (string) file_get_contents( $file ), true ) : null;
+			return is_array( $data ) ? $data : array();
+		};
+		$cache[ $pdk ] = array_merge( $read( fossedalab_tut_default_pdk() ), $read( $pdk ) );
+	}
+	return $cache[ $pdk ];
+}
+
+function fossedalab_tut_render_chapter_body( $chapter, $pdk = '' ) {
+	$pdk     = $pdk ? $pdk : fossedalab_tut_default_pdk();
+	$default = fossedalab_tut_default_pdk();
+	$name    = basename( $chapter['file'] );
+	$own     = FOSSEDALAB_TUT_DIR . 'content/pdk/' . basename( $pdk ) . '/' . $name;
+	$file    = ( $pdk !== $default && is_readable( $own ) ) ? $own : FOSSEDALAB_TUT_DIR . 'content/' . $name;
 	if ( ! is_readable( $file ) ) {
 		return '<p>' . esc_html__( 'Chapter not found.', 'fossedalab-tutorial' ) . '</p>';
 	}
@@ -92,8 +155,57 @@ function fossedalab_tut_render_chapter_body( $chapter ) {
 	foreach ( fossedalab_tut_vars() as $k => $v ) {
 		$html = str_replace( '{{' . $k . '}}', esc_html( $v ), $html );
 	}
-	$html = str_replace( '{{img}}', esc_url( FOSSEDALAB_TUT_URL . 'content/img' ), $html );
+	$values = fossedalab_tut_values( $pdk );
+	$html   = preg_replace_callback(
+		'/\{\{v:([a-z0-9_]+)\}\}/',
+		function ( $m ) use ( $values ) {
+			return isset( $values[ $m[1] ] ) ? esc_html( $values[ $m[1] ] ) : '?';
+		},
+		$html
+	);
+	$img  = FOSSEDALAB_TUT_URL . 'content/img';
+	$html = preg_replace_callback(
+		'/\{\{img\}\}\/([A-Za-z0-9_.-]+)/',
+		function ( $m ) use ( $img, $pdk, $default ) {
+			if ( $pdk !== $default && is_readable( FOSSEDALAB_TUT_DIR . 'content/img/' . basename( $pdk ) . '/' . $m[1] ) ) {
+				return esc_url( $img . '/' . $pdk . '/' . $m[1] );
+			}
+			return esc_url( $img . '/' . $m[1] );
+		},
+		$html
+	);
+	$html = str_replace( '{{img}}', esc_url( $img ), $html );
+	if ( $pdk !== $default && ! is_readable( $own ) ) {
+		$pdks = fossedalab_tut_pdks();
+		$covers = isset( $pdks[ $pdk ]['chapters'] ) ? (array) $pdks[ $pdk ]['chapters'] : array();
+		if ( ! in_array( $chapter['slug'], $covers, true ) ) {
+			$html = '<p class="fossedalab-draft">' . esc_html(
+				sprintf(
+					/* translators: 1: the chosen PDK, 2: the PDK the chapter is shown with */
+					__( 'This chapter has no %1$s version yet: it is shown with %2$s.', 'fossedalab-tutorial' ),
+					$pdks[ $pdk ]['title'],
+					$pdks[ $default ]['title']
+				)
+			) . '</p>' . $html;
+		}
+	}
 	return wp_kses_post( $html );
+}
+
+/** PDK: [IHP SG13G2] SKY130 ...: only when the tutorial has more than one. */
+function fossedalab_tut_pdk_selector( $pdk, $slug ) {
+	$pdks = fossedalab_tut_pdks();
+	if ( count( $pdks ) < 2 ) {
+		return '';
+	}
+	$out = '<p class="fossedalab-pdk">' . esc_html__( 'PDK:', 'fossedalab-tutorial' );
+	foreach ( $pdks as $k => $p ) {
+		$url  = add_query_arg( 'fl_pdk', $k, add_query_arg( 'fl', $slug, get_permalink() ) ) . '#fossedalab';
+		$out .= $k === $pdk
+			? ' <strong>' . esc_html( $p['title'] ) . '</strong>'
+			: ' <a href="' . esc_url( $url ) . '" data-pdk="' . esc_attr( $k ) . '">' . esc_html( $p['title'] ) . '</a>';
+	}
+	return $out . '</p>';
 }
 
 function fossedalab_tut_enqueue() {
@@ -111,7 +223,12 @@ function fossedalab_tut_enqueue() {
 
 /** Link to a chapter on the current page (?fl=slug). */
 function fossedalab_tut_link( $slug ) {
-	return esc_url( add_query_arg( 'fl', $slug, get_permalink() ) . '#fossedalab' );
+	$url = add_query_arg( 'fl', $slug, get_permalink() );
+	$pdk = $GLOBALS['fossedalab_tut_pdk'] ?? '';
+	if ( $pdk && fossedalab_tut_default_pdk() !== $pdk ) {
+		$url = add_query_arg( 'fl_pdk', $pdk, $url );
+	}
+	return esc_url( $url . '#fossedalab' );
 }
 
 /**
@@ -120,7 +237,7 @@ function fossedalab_tut_link( $slug ) {
  * previous/next links. The chapter is chosen with ?fl=<slug>.
  */
 function fossedalab_tut_shortcode( $atts ) {
-	$atts     = shortcode_atts( array( 'start' => '' ), $atts, 'fossedalab_tutorial' );
+	$atts     = shortcode_atts( array( 'start' => '', 'pdk' => '' ), $atts, 'fossedalab_tutorial' );
 	$chapters = fossedalab_tut_chapters();
 	if ( ! $chapters ) {
 		return '';
@@ -133,7 +250,12 @@ function fossedalab_tut_shortcode( $atts ) {
 		$cur = $chapters[0];
 	}
 
+	$pdk                          = fossedalab_tut_current_pdk( sanitize_text_field( $atts['pdk'] ) );
+	$GLOBALS['fossedalab_tut_pdk'] = $pdk;
 	$out  = '<div id="fossedalab" class="fossedalab">';
+	if ( ! $atts['pdk'] ) {
+		$out .= fossedalab_tut_pdk_selector( $pdk, $cur['slug'] );
+	}
 	$nums  = fossedalab_tut_numbers();
 	$group = fossedalab_tut_group( $cur );
 	$out  .= '<nav class="fossedalab-toc" aria-label="' . esc_attr__( 'Tutorial chapters', 'fossedalab-tutorial' ) . '"><ol>';
@@ -169,7 +291,7 @@ function fossedalab_tut_shortcode( $atts ) {
 	if ( ! empty( $cur['draft'] ) ) {
 		$out .= '<p class="fossedalab-draft">' . esc_html__( 'This chapter is in preparation: the outline is final, the worked example with real IHP SG13G2 results is being added.', 'fossedalab-tutorial' ) . '</p>';
 	}
-	$out .= fossedalab_tut_render_chapter_body( $cur );
+	$out .= fossedalab_tut_render_chapter_body( $cur, $pdk );
 
 	// a chapter with parts: their list at the end
 	$parts = array();
@@ -200,13 +322,14 @@ add_shortcode( 'fosslab_tutorial', 'fossedalab_tut_shortcode' );       // pages 
 
 /** [fossedalab_chapter slug="getting-started"]: one chapter, without navigation. */
 function fossedalab_tut_chapter_shortcode( $atts ) {
-	$atts = shortcode_atts( array( 'slug' => '' ), $atts, 'fossedalab_chapter' );
+	$atts = shortcode_atts( array( 'slug' => '', 'pdk' => '' ), $atts, 'fossedalab_chapter' );
 	list( , $c ) = fossedalab_tut_find( sanitize_key( $atts['slug'] ) );
 	if ( ! $c ) {
 		return '';
 	}
 	fossedalab_tut_enqueue();
-	return '<div class="fossedalab"><article class="fossedalab-chapter">' . fossedalab_tut_render_chapter_body( $c ) . '</article></div>';
+	$pdk = fossedalab_tut_current_pdk( sanitize_text_field( $atts['pdk'] ) );
+	return '<div class="fossedalab"><article class="fossedalab-chapter">' . fossedalab_tut_render_chapter_body( $c, $pdk ) . '</article></div>';
 }
 add_shortcode( 'fossedalab_chapter', 'fossedalab_tut_chapter_shortcode' );
 add_shortcode( 'fosslab_chapter', 'fossedalab_tut_chapter_shortcode' );

@@ -314,6 +314,13 @@ fossedalab selftest --pdk sky130A
         uses IHP's KLayout PCells, which sky130A does not ship (magic's device
         generators or gdsfactory instead). Until then they say the layout part
         is shown with IHP.
+   * Done (7.1): the plugin reads `content/pdks.json`, `content/values/<pdk>.json`
+     (`{{v:key}}`), `content/pdk/<pdk>/<chapter>.html` and `content/img/<pdk>/`, and shows a
+     PDK selector when there are several; `fossedalab shots` writes the 63 checked values.
+     Decision: the IHP chapters keep their numbers as text. They quote many more numbers
+     than the checked ones (model fits, corner tables, sweeps, worked answers), so a
+     sky130 version is a chapter of its own (`content/pdk/sky130A/`), written from a sky130
+     run, not the IHP text with some numbers swapped.
    * Each PDK adds about 10 minutes to `fossedalab shots`, and that run is the
      strictest test of steps 4–5 on a real design.
    * The videos stay IHP.

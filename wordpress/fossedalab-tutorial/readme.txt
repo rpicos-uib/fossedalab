@@ -4,7 +4,7 @@ Tags: education, electronics, microelectronics, tutorial
 Requires at least: 5.8
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.2.0
+Stable tag: 0.3.0
 License: Apache-2.0
 
 The analog IC design flow with free tools and the IHP SG13G2 open PDK.
@@ -21,6 +21,14 @@ Shortcodes:
 * [fossedalab_tutorial] all chapters with navigation (?fl=<slug> picks one)
 * [fossedalab_tutorial start="simulation"] start at a chapter
 * [fossedalab_chapter slug="admin"] one chapter alone
+* pdk="sky130A" (either shortcode): that PDK's version, without a selector
+
+PDKs: content/pdks.json lists the PDKs the tutorial has (the default
+first). With more than one, readers choose at the top of the tutorial
+(?fl_pdk=<pdk>, remembered in a cookie). A PDK's own version of a chapter
+is content/pdk/<pdk>/<file>; its pictures content/img/<pdk>/; its numbers
+content/values/<pdk>.json ({{v:key}} in a chapter). A chapter it has not
+is shown with the default PDK, with a note.
 
 Settings > FOSSEDAlab Tutorial: server name, install folder, course, contact.
 Chapters are HTML files in content/, listed in content/chapters.json;
