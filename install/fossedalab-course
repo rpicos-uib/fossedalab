@@ -26,7 +26,8 @@
 #     accounts and work are kept;
 #   - example ro: one shared copy of the tutorial's op-amp in $PREFIX/shared/ID,
 #     which the students see read only; rw: a copy in each workspace (never
-#     overwritten); the exercise's solution is never included;
+#     overwritten); the exercise's solution is never included; the example
+#     exists for the PDKs of EXAMPLE_PDKS (in SKY130 without its layout);
 #   - installs the file as $PREFIX/courses/ID.course (readable by its teachers
 #     only) and updates the public $PREFIX/courses/index.
 # Who may apply: root; or, through sudo, a teacher of the course as it is now
@@ -56,6 +57,7 @@ usage() { sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 # --- reading a course file ---------------------------------------------------------
 
 FORMAT=1          # course file format this script understands
+EXAMPLE_PDKS="ihp-sg13g2 sky130A"   # the tutorial's op-amp exists for these (app/fossedalab/examples/opamp.py)
 C_ID=; C_TITLE=; C_STATE=active; C_TEACHERS=; C_ACCESS=rX; C_EXAMPLE=none; C_LIBRARY=opamp_tut; C_PDK=ihp-sg13g2
 C_TUTORIAL=; S_USERS=(); S_NAMES=()
 
@@ -107,8 +109,8 @@ check_course() {
     [[ "$C_LIBRARY" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || { warn "library '$C_LIBRARY'"; bad=1; }
     [ -n "$C_TEACHERS" ] || { warn "no teacher"; bad=1; }
     [[ "$C_PDK" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || { warn "pdk '$C_PDK'"; bad=1; }
-    if [ "$C_EXAMPLE" != none ] && [ "$C_PDK" != ihp-sg13g2 ]; then
-        warn "the tutorial's example is for IHP SG13G2 only: example none for a $C_PDK course"; bad=1
+    if [ "$C_EXAMPLE" != none ] && [[ " $EXAMPLE_PDKS " != *" $C_PDK "* ]]; then
+        warn "the tutorial's example exists for $EXAMPLE_PDKS only: example none for a $C_PDK course"; bad=1
     fi
     if [ -f "$CDIR/$C_ID.course" ]; then          # the PDK is fixed once the course exists
         local old
@@ -186,7 +188,7 @@ build_shared() {   # the course's shared copy of the example library
     if [ ! -d "$dir/libs/$C_LIBRARY" ]; then
         info "building the example library $C_LIBRARY in $dir (a few minutes)"
         mkdir -p "$dir"
-        FOSSEDALAB_WORKSPACE=/nonexistent run_logged "$P/bin/fossedalab-run" fossedalab -w "$dir" init \
+        FOSSEDALAB_WORKSPACE=/nonexistent run_logged "$P/bin/fossedalab-run" fossedalab -w "$dir" init --pdk "$C_PDK" \
             || die "cannot create $dir"
         FOSSEDALAB_WORKSPACE=/nonexistent run_logged "$P/bin/fossedalab-run" fossedalab -w "$dir" example opamp \
             --lib "$C_LIBRARY" || die "could not build the example (see $LOG)"

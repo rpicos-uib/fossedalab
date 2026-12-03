@@ -45,6 +45,7 @@ EXAMPLE = {"none": "no example library", "ro": "one shared copy, read only",
 STATES = ("active", "archived")
 LEGACY_ID = "default"
 DEFAULT_PDK = "ihp-sg13g2"
+EXAMPLE_PDKS = ("ihp-sg13g2", "sky130A")   # the tutorial's op-amp exists for these (examples/opamp.py KITS)
 FORMAT = 1           # course file format (install/fossedalab-course knows the same number)
 
 
@@ -153,8 +154,9 @@ class Course:
             p.append("a course needs at least one teacher")
         if not re.match(r"^[A-Za-z0-9][A-Za-z0-9._-]*$", self.pdk or ""):
             p.append(f"PDK '{self.pdk}'")
-        if self.example != "none" and self.pdk != DEFAULT_PDK:
-            p.append(f"the tutorial's example is for IHP SG13G2 only: no example for a {self.pdk} course")
+        if self.example != "none" and self.pdk not in EXAMPLE_PDKS:
+            p.append(f"the tutorial's example exists for {', '.join(EXAMPLE_PDKS)} only: "
+                     f"no example for a {self.pdk} course")
         for u in self.teachers + self.users():
             if not USER_RE.match(u):
                 p.append(f"'{u}' is not a valid user name")

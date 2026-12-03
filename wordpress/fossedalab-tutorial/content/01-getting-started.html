@@ -45,11 +45,14 @@
 <p>In xschem itself: select an instance and press <kbd>e</kbd> to descend into its schematic, <kbd>i</kbd> into its symbol, <kbd>Ctrl</kbd>+<kbd>e</kbd> to go back up. The <em>Hierarchy browser</em> shows the whole tree at once, with the views and verification status of every block.</p>
 
 <h3>5. Try it: the self-test</h3>
-<p>In the Library Manager, <em>Tools &gt; Run self-test</em>. In about a minute it builds an inverter in a temporary folder and runs the whole flow on it with the real IHP process: simulation, DRC, LVS, extraction and post-layout simulation. Every line should say PASS.</p>
+<p>In the Library Manager, <em>Tools &gt; Run self-test</em>. In about a minute it builds an inverter in a temporary folder and runs the whole flow on it with the real IHP process: simulation, corners, Monte Carlo, DRC, LVS, extraction and post-layout simulation. Every line should say PASS.</p>
 <pre class="fl-nocopy"><code>Flows:
   [PASS] ngspice simulation: simulation finished, 1 .raw file(s); tpd = 19.0 ps
-  [PASS] DRC (IHP deck): DRC clean: 0 violations
-  [PASS] LVS (IHP deck): LVS clean: netlists match
+  [PASS] corners (5): tpd/ps: tt 19.0, ss 22.3, ff 15.9, sf 20.4, fs 17.6
+  [PASS] Monte Carlo, mismatch (8 runs): tpd = 19.11 ± 0.36 ps
+  [PASS] Monte Carlo, process (8 runs): tpd = 18.78 ± 1.20 ps
+  [PASS] DRC (ihp-sg13g2 deck): DRC clean: 0 violations
+  [PASS] LVS (ihp-sg13g2 deck): LVS clean: netlists match
   [PASS] PEX (Magic): extracted 2 devices and 5 parasitic capacitors
   [PASS] post-layout simulation: tpd = 21.4 ps (schematic: 19.0 ps)</code></pre>
 <p>Notice the last line: the extracted wire capacitances make the inverter about 12&nbsp;% slower than the schematic predicts. This is what post-layout simulation is for.</p>

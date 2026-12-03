@@ -123,7 +123,7 @@ class CourseWindow(tk.Toplevel):
         self.pdk_box = ttk.Combobox(g, textvariable=self.pdk_var, values=pdks.names(), width=16, state="readonly")
         self.pdk_box.grid(row=3, column=1, sticky="w")
         ttk.Label(g, text="the students' workspaces use it: cannot change later (the tutorial's "
-                  "example needs IHP SG13G2)", style="Muted.TLabel").grid(row=3, column=2, sticky="w", padx=8)
+                  "example exists for IHP SG13G2 and SKY130)", style="Muted.TLabel").grid(row=3, column=2, sticky="w", padx=8)
 
     def _page_teachers(self) -> None:
         f = self.pages["Teachers"]

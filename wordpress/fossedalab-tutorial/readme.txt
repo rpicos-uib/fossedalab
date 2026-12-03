@@ -4,7 +4,7 @@ Tags: education, electronics, microelectronics, tutorial
 Requires at least: 5.8
 Tested up to: 6.8
 Requires PHP: 7.4
-Stable tag: 0.4.0
+Stable tag: 0.4.1
 License: Apache-2.0
 
 The analog IC design flow with free tools and the IHP SG13G2 or SkyWater SKY130 open PDK.

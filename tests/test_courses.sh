@@ -39,7 +39,8 @@ cat > $P/bin/fossedalab-run <<'EOF'
 # stub: fossedalab -w DIR init | fossedalab -w DIR example opamp --lib LIB
 shift; [ "$1" = -w ] || exit 1; dir=$2; shift 2
 case "$1" in
-    init) mkdir -p "$dir/libs/work"; printf 'DEFINE work libs/work\n' > "$dir/fossedalab.lib" ;;
+    init) mkdir -p "$dir/libs/work"; printf 'DEFINE work libs/work\n' > "$dir/fossedalab.lib"
+          echo "$*" > "$dir/init.args" ;;
     example) lib=$4; mkdir -p "$dir/libs/$lib/opamp"; echo sch > "$dir/libs/$lib/opamp/opamp.sch"
              echo "DEFINE $lib libs/$lib" >> "$dir/fossedalab.lib" ;;
 esac
@@ -132,7 +133,10 @@ check "invalid id refused" bash -c "! $FC apply /tmp/cbad.course"
 { sed "s/^example  rw/example  none/" /tmp/c2.course; echo "pdk      sky130A"; } > /tmp/cpdk.course
 check "a course's PDK cannot change" bash -c "! SUDO_USER=tina $FC apply /tmp/cpdk.course"
 sed -e "s/^id       micro-2026/id       vlsi-2027/" -e "s/^example  none/example  ro/" /tmp/cpdk.course > /tmp/cpdk2.course
-check "IHP example refused for another PDK" bash -c "! SUDO_USER=tina $FC apply /tmp/cpdk2.course"
+check "SKY130 course with the example" bash -c "SUDO_USER=tina $FC apply /tmp/cpdk2.course"
+check "its example built in SKY130" grep -qx "init --pdk sky130A" $P/shared/vlsi-2027/init.args
+sed -e "s/^id       vlsi-2027/id       gf-2027/" -e "s/^pdk      sky130A/pdk      gf180mcuD/" /tmp/cpdk2.course > /tmp/cpdk3.course
+check "no example for a PDK it does not exist for" bash -c "! SUDO_USER=tina $FC apply /tmp/cpdk3.course"
 
 # archive, legacy import
 SUDO_USER=tina $FC archive micro-2026 >/dev/null 2>&1
