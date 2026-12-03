@@ -1,0 +1,60 @@
+<p>A behavioural model describes what the op-amp does with a few equations instead of eight transistors. It simulates much faster, and it is what you use when the op-amp is one block of a bigger system (a filter, an ADC). Here it will also let us run Monte Carlo without the transistors (chapter 10).</p>
+
+<h3>1. The model: another view of the op-amp</h3>
+<p>The model describes the same op-amp, with the same pins, so it is one more <strong>view of the cell <code>opamp</code></strong>, next to its schematic, symbol and layout. In the Library Manager, right-click <code>opamp</code> &gt; <em>New view &gt; Verilog-A</em>. FOSSEDAlab writes <code>opamp.va</code> with a module that has the symbol's pins, and opens it in the text editor:</p>
+<pre class="fl-nocopy"><code>module opamp(INP, INN, OUT, IBIAS, VDD, VSS);
+    inout INP, INN, OUT, IBIAS, VDD, VSS;
+    electrical INP, INN, OUT, IBIAS, VDD, VSS;
+    electrical n1;                      // internal node: the dominant pole
+
+    parameter real A0dB    = 83.7;      // DC gain (dB)
+    parameter real GBW     = 17.1e6;    // gain-bandwidth product (Hz)
+    parameter real VOS     = -0.19e-3;  // input-referred offset (V)
+    parameter real SR      = 10.8e6;    // slew rate (V/s)
+    ...
+    analog begin
+        a0   = pow(10, A0dB / 20);
+        gm   = 1e-3;                    // any value: only gm*r1 and gm/c1 matter
+        r1   = a0 / gm;                 // DC gain a0 = gm * r1
+        c1   = gm / (2 * `M_PI * GBW);  // unity gain at GBW
+        imax = SR * c1;                 // slewing: c1 charged at most with imax
+        vmid = (V(VDD) + V(VSS)) / 2;
+
+        // input stage: limited transconductance into r1 // c1
+        I(n1, VSS) &lt;+ -imax * tanh(gm * (V(INP, INN) + VOS) / imax);
+        I(n1, VSS) &lt;+ (V(n1) - vmid) / r1;
+        I(n1, VSS) &lt;+ c1 * ddt(V(n1, VSS));
+
+        // output: follows n1, kept VMARGIN away from the rails
+        ...
+        I(OUT, VSS) &lt;+ (V(OUT) - vt) / ROUT;
+    end
+endmodule</code></pre>
+<p>The whole file, with comments, is in the reference library (<code>opamp_tut/opamp/opamp.va</code>). One pole (r1 and c1), slew-rate limiting (the <code>tanh</code>), output limits and supply current: four numbers taken from the transistor-level simulation describe the op-amp.</p>
+
+<h3>2. Compile it</h3>
+<p>Right-click the view <em>Verilog-A</em> &gt; <em>Compile (OpenVAF)</em>. OpenVAF turns the model into a library that ngspice loads (<code>opamp.osdi</code>); the view <em>Compiled model (OSDI)</em> appears, greyed like the other results. If OpenVAF finds an error, the window shows the line. You need not recompile after every change: a simulation that uses the model compiles it again whenever the source is newer.</p>
+
+<h3>3. Simulate the model instead of the transistors</h3>
+<p>No new symbol and no new testbench: <code>tb_opamp_ac</code> already places the op-amp's symbol. What is simulated inside that symbol is chosen in the Simulation Environment, tab <strong>Views</strong>, one row per cell of the testbench that has more than one view:</p>
+<figure><img src="{{img}}/ade_views.png" alt="Views tab"><figcaption>The Views tab of <code>tb_opamp_ac</code>: the op-amp is simulated from its schematic.</figcaption></figure>
+<ol>
+<li>Select <code>tb_opamp_ac</code> and press <em>Sim. Environment</em>.</li>
+<li>Keep the transistor-level setup as it is: next to <em>Setup</em>, press <em>Save as...</em> and call the new setup <code>model</code>. A testbench can have several setups (the default one, <code>model</code>, ...): the list next to <em>Setup</em> switches between them, and each keeps its own variables, views, corners and results.</li>
+<li>Tab <em>Views</em>: double-click <code>opamp_tut / opamp</code> and choose <em>Verilog-A model (opamp.va)</em>. The dialog lists the model's parameters with their defaults: leave them empty for now (chapter 10 fills them in).</li>
+<li>Tab <em>Outputs</em>: delete <code>pdiss</code> and <code>g1m</code>, which the model is not meant to reproduce. Tab <em>Corners</em>: delete the corners; they change the transistors' models, and this setup has no transistors.</li>
+<li><em>Run nominal</em>.</li>
+</ol>
+<p>The schematic is not touched. FOSSEDAlab writes the testbench's netlist as usual and replaces the op-amp's subcircuit by one that holds the compiled model, connecting the pins by name; it is the same mechanism as post-layout simulation (chapter 7), where the view is the extracted netlist. From the command line: <code>fossedalab views opamp_tut tb_opamp_ac --setup model --set opamp=veriloga</code>, then <code>fossedalab sim opamp_tut tb_opamp_ac --setup model</code>.</p>
+<div class="fl-note">One cell, many views, and the testbench decides which one to simulate: this is how large designs are verified. A system can be simulated with most blocks as fast models and one block at transistor level (or extracted), and the same idea will bring digital blocks (Verilog) into the analog testbenches.</div>
+
+<h3>4. Model versus transistors</h3>
+<table>
+<tr><th></th><th>Transistors (setup default)</th><th>Verilog-A (setup <code>model</code>)</th></tr>
+<tr><td>DC gain</td><td>{{v:a0}} dB</td><td>83.70 dB</td></tr>
+<tr><td>Unity-gain frequency</td><td>{{v:ugf}} MHz</td><td>17.10 MHz</td></tr>
+<tr><td>Output offset</td><td>{{v:vos}} mV</td><td>−0.20 mV</td></tr>
+<tr><td>Phase margin</td><td>{{v:pm}}°</td><td><strong>89.4°</strong></td></tr>
+</table>
+<p>Gain, bandwidth and offset agree. The phase margin does not: a one-pole model always has 90°. The real op-amp has a second pole at its output (from M6's transconductance and the load) and the Miller zero. Keep this in mind: it is the subject of the exercise in chapter 11.</p>
+<div class="fl-note">The testbench measures the follower's output error, <code>v(out) − v(inp)</code>. For the model this is VOS minus the gain error of a finite-gain follower, (V<sub>CM</sub> − V<sub>DD</sub>/2)/A0 = (1.0 − 0.9)/15 300 = 0.007 mV. With SKY130's 84 dB of gain that is negligible, so VOS is simply the measured offset, −0.19 mV. (In IHP SG13G2, with 58 dB, the correction is 0.26 mV.)</div>

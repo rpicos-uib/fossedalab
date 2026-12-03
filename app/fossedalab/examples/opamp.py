@@ -78,7 +78,7 @@ IHP = Kit("ihp-sg13g2", "IHP SG13G2", "sg13g2_pr/sg13_lv_nmos.sym", "sg13g2_pr/s
           (("name", "C1"), ("model", "cap_cmim"), ("w", "{side}e-6"), ("l", "{side}e-6"), ("m", "1"),
            ("spiceprefix", "X")), 24.0,
           ".lib cornerMOSlv.lib mos_tt\n.lib cornerCAP.lib cap_typ\n",
-          va={"A0dB_mean": "57.6", "GBW_mean": "16.2e6", "VOS_mean": "1.98e-3"})
+          va={"A0dB_mean": "57.6", "GBW_mean": "16.2e6", "VOS_mean": "1.98e-3", "SR": "10.6e6", "IDD": "65.7e-6"})
 
 # sky130: the same transistors, a smaller Miller capacitor (20 um instead of 24),
 # at 1.8 V: 83.7 dB, 17.1 MHz, 61.1 deg, 147 uW (tt, 27 C; sized with the same topology).
@@ -89,7 +89,7 @@ SKY130 = Kit("sky130A", "SkyWater SKY130", "sky130_fd_pr/nfet_01v8.sym", "sky130
               ("spiceprefix", "X")), 20.0,
              ".lib $::SKYWATER_MODELS/sky130.lib.spice tt\n",
              vdd=1.8, vcm=1.0, vlow=0.85, vhigh=1.15, pdiss_max=160, idd_max=100, a0_min=75,
-             va={"A0dB_mean": "84.6", "GBW_mean": "16.8e6", "VOS_mean": "0"},
+             va={"A0dB_mean": "83.7", "GBW_mean": "17.1e6", "VOS_mean": "-0.19e-3", "SR": "10.8e6", "IDD": "71.7e-6"},
              vin_lo_max=0.8, vin_hi_min=1.1, vout_lo_max=0.45, vout_hi_min=1.45, vn1k_max=550,
              layout=False)
 
@@ -423,7 +423,17 @@ def tb_ol_schematic(paths, tb: str, dut: str) -> str:
 # --- Verilog-A model: a view of cell opamp ---------------------------------------------
 
 def va_source(two_poles: bool = False) -> str:
-    return (HERE / ("opamp_2pole.va" if two_poles else "opamp.va")).read_text()
+    """The model, with the kit's op-amp as its defaults (written for IHP)."""
+    text = (HERE / ("opamp_2pole.va" if two_poles else "opamp.va")).read_text()
+    if KIT is IHP:
+        return text
+    v = KIT.va
+    text = text.replace("(IHP SG13G2)", f"({KIT.title})")
+    for name, old, new in (("A0dB", "57.6", v["A0dB_mean"]), ("GBW", "16.2e6", v["GBW_mean"]),
+                           ("VOS", "1.98e-3", v["VOS_mean"]), ("SR", "10.6e6", v["SR"]),
+                           ("IDD", "65.7e-6", v["IDD"])):
+        text = re.sub(rf"(parameter real {name}\s*= ){re.escape(old)};", lambda m: f"{m.group(1)}{new};", text)
+    return text
 
 
 # The model's parameters in the setup "model" of tb_opamp_ac (tab Views): each
@@ -523,7 +533,7 @@ def va_setup(lib: str = "opamp_tut") -> Setup:
                    "VOS_mean": KIT.va["VOS_mean"], "VOS_sd": "0"}
     s.corners = []
     s.montecarlo = MonteCarlo(runs=200, variation="mismatch", seed=1, jobs=8)
-    s.set_binding(views.key(lib, "opamp"), views.Binding(views.VERILOGA, dict(VA_PARAMS)))
+    s.set_binding(views.key(lib, "opamp"), views.Binding(views.VERILOGA, {**VA_PARAMS, "SR": KIT.va["SR"]}))
     return s
 
 

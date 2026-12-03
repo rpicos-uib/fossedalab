@@ -5,10 +5,12 @@ Not run directly: use ``fossedalab shots`` or, in the Library Manager,
 Tools > Retake tutorial screenshots (see examples/capture.py), which start it
 on a display of its own:
 
-    python3 -m fossedalab.examples.shots WORKDIR IMGDIR
+    python3 -m fossedalab.examples.shots WORKDIR IMGDIR [PDK]
 
 WORKDIR gets a fresh workspace and results.json (every number the tutorial
-quotes); IMGDIR the screenshots.
+quotes); IMGDIR the screenshots. PDK: the workspace's (default IHP SG13G2);
+for a PDK whose op-amp has no layout generator yet, the layout parts (DRC,
+LVS, extraction, post-layout, KLayout) are left out.
 """
 
 from __future__ import annotations
@@ -48,7 +50,8 @@ img.mkdir(parents=True, exist_ok=True)
 for old_png in img.glob("*.png"):
     old_png.unlink()
 ws = Workspace(work / "fossedalab")
-ws.init()
+PDK = sys.argv[3] if len(sys.argv) > 3 else "ihp-sg13g2"
+ws.init(PDK)
 LIB = "opamp_tut"
 quiet = lambda s: None  # noqa: E731
 numbers: dict = {}
@@ -162,22 +165,24 @@ print("building the example", flush=True)
 for line in opamp.build(ws, LIB):
     print(" ", line)
 lib = ws.library(LIB)
+K = opamp.KIT                    # the PDK's op-amp kit, chosen by build()
 
 print("flows", flush=True)
 for tb in ("tb_opamp_ac", "tb_opamp_tran"):
     r = flows.simulate(ws, LIB, tb, echo=quiet)
     numbers[tb] = simenv.parse_results(Path(r.log).read_text())
-for f in ("drc", "lvs", "pex"):
-    r = flows.FLOWS[f](ws, LIB, "opamp", echo=quiet)
-    numbers[f] = r.summary
-    print(" ", f, r.summary, flush=True)
-post = {}
-for tb in ("tb_opamp_ac", "tb_opamp_tran"):
-    r = flows.simulate(ws, LIB, tb, use_extracted=["opamp"], echo=quiet)
-    post[tb] = simenv.parse_results(Path(r.log).read_text())
-numbers["postlayout"] = post
-for tb in ("tb_opamp_ac", "tb_opamp_tran"):       # back to the schematic results for the graphs
-    flows.simulate(ws, LIB, tb, echo=quiet)
+if K.layout:
+    for f in ("drc", "lvs", "pex"):
+        r = flows.FLOWS[f](ws, LIB, "opamp", echo=quiet)
+        numbers[f] = r.summary
+        print(" ", f, r.summary, flush=True)
+    post = {}
+    for tb in ("tb_opamp_ac", "tb_opamp_tran"):
+        r = flows.simulate(ws, LIB, tb, use_extracted=["opamp"], echo=quiet)
+        post[tb] = simenv.parse_results(Path(r.log).read_text())
+    numbers["postlayout"] = post
+    for tb in ("tb_opamp_ac", "tb_opamp_tran"):       # back to the schematic results for the graphs
+        flows.simulate(ws, LIB, tb, echo=quiet)
 
 rs_c = simenv.run_corners(ws, LIB, "tb_opamp_ac", echo=quiet)
 numbers["corners"] = {r.name: r.values for r in rs_c.results}
@@ -201,7 +206,7 @@ mc = numbers["mc"]
 va.variables.update({
     "A0dB_mean": f"{mc['a0']['mean']:.4g}", "A0dB_sd": f"{mc['a0']['std']:.3g}",
     "GBW_mean": f"{mc['ugf']['mean']:.4g}", "GBW_sd": f"{mc['ugf']['std']:.3g}",
-    "VOS_mean": f"{mc['vos']['mean'] + (0.8 - 0.6) / 10 ** (mc['a0']['mean'] / 20):.3g}",
+    "VOS_mean": f"{mc['vos']['mean'] + (K.vcm - K.vdd / 2) / 10 ** (mc['a0']['mean'] / 20):.3g}",
     "VOS_sd": f"{mc['vos']['std']:.3g}"})
 va.save(ws, LIB, "tb_opamp_ac")
 numbers["va_vars"] = va.variables
@@ -253,21 +258,23 @@ xschem(cd / "tb_opamp_cmrr" / "tb_opamp_cmrr.sch", "xschem_tb_cmrr", wait=7)
 xschem(cd / "tb_opamp_icmr" / "tb_opamp_icmr.sch", "xschem_tb_icmr", wait=7)
 # a bigger KLayout window for the pictures, showing all hierarchy levels
 big = work / "klayout_big.py"
+tech = ws.pdk.klayout_tech or "sg13g2"
 big.write_text("import pya\nmw = pya.Application.instance().main_window()\nmw.resize(1400, 880)\n"
                "v = pya.LayoutView.current()\nv.max_hier()\nv.zoom_fit()\n")
 
 
 def klayout(gds, name, extra=()):
-    p = subprocess.Popen(["klayout", "-e", "-n", "sg13g2", str(gds), *extra, "-rr", str(big)],
+    p = subprocess.Popen(["klayout", "-e", "-n", tech, str(gds), *extra, "-rr", str(big)],
                          cwd=gds.parent, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     grab_app(p, r"KLayout", name, wait=12)
 
 
-klayout(cd / "opamp" / "opamp.gds", "klayout_opamp")
-drc_db = next(Path(ws.run_dir(LIB, "opamp", "drc")).glob("*.lyrdb"))
-lvs_db = next(Path(ws.run_dir(LIB, "opamp", "lvs")).glob("*.lvsdb"))
-klayout(cd / "opamp" / "opamp.gds", "klayout_lvs", ("-mn", str(lvs_db)))
-klayout(cd / "opamp" / "opamp.gds", "klayout_drc", ("-m", str(drc_db)))
+if K.layout:
+    klayout(cd / "opamp" / "opamp.gds", "klayout_opamp")
+    drc_db = next(Path(ws.run_dir(LIB, "opamp", "drc")).glob("*.lyrdb"))
+    lvs_db = next(Path(ws.run_dir(LIB, "opamp", "lvs")).glob("*.lvsdb"))
+    klayout(cd / "opamp" / "opamp.gds", "klayout_lvs", ("-mn", str(lvs_db)))
+    klayout(cd / "opamp" / "opamp.gds", "klayout_drc", ("-m", str(drc_db)))
 
 root = tk.Tk()
 style.apply(root)
@@ -295,7 +302,7 @@ mask_paths(h)
 grab_tk(h, "hierarchy", root)
 h.destroy()
 
-for flow in ("drc", "lvs"):
+for flow in (("drc", "lvs") if K.layout else ()):
     fw = FlowWindow(root, ws, flow, LIB, "opamp")
     fw.geometry("900x520+0+0")
     t0 = time.time()
@@ -391,7 +398,7 @@ plots = se.setup.plots()
 M = calc.MEASURES
 se.setup.outputs = [simenv.Output(n, lbl, lo, None, sc, u, ";".join(M[k].code(n, v, plots)))
                     for n, lbl, k, v, lo, sc, u in (
-                        ("a0", "DC gain", "gain_at", {"sig": "v(out)", "f": "10"}, 55, 1, "dB"),
+                        ("a0", "DC gain", "gain_at", {"sig": "v(out)", "f": "10"}, K.a0_min, 1, "dB"),
                         ("ugf", "Unity-gain frequency", "ugf", {"sig": "v(out)"}, 10, 1e-6, "MHz"),
                         ("pm", "Phase margin", "pm", {"sig": "v(out)"}, 55, 1, "°"))]
 se._fill_outputs()

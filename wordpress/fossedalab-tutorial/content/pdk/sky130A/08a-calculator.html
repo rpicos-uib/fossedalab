@@ -1,0 +1,47 @@
+<p>Every output so far was either printed by the testbench (its own <code>meas</code> statements) or one line of ngspice in the column <em>Expression</em>. Both need you to know ngspice's measurement language. The <strong>calculator</strong> writes it for you: you say what you want to measure, on which signal, and it writes the code, tries it on your testbench and adds it as an output.</p>
+
+<h3>1. Open it</h3>
+<p>Simulation Environment of a testbench (here <code>tb_opamp_ac</code>), tab <em>Outputs</em>, button <em>Calculator...</em></p>
+<p>On the left, the measurements the calculator knows, grouped by analysis. It reads the testbench's <code>.control</code> block (or the setup's own analyses, when you set them up as forms: chapter 8.2) and offers only those of the analyses it runs: <code>tb_opamp_ac</code> runs <code>op</code> and <code>ac</code>, so you see <em>Operating point</em> and <em>AC (frequency)</em>.</p>
+
+<h3>2. A phase margin in four clicks</h3>
+<ol>
+<li>Click <em>Phase margin</em>. The right side explains what it measures and asks for its numbers.</li>
+<li><em>Signal</em>: <code>v(out)</code>. The list holds every net of the testbench (<code>v(...)</code>) and the current of every voltage source (<code>i(...)</code>); you can also type an expression, e.g. <code>v(out)-v(inn)</code>.</li>
+<li><em>Low frequency</em>: 10 Hz (where the phase has not turned yet).</li>
+<li><em>Try it</em>: the testbench runs once, with the setup's design variables, and the value appears under the code.</li>
+</ol>
+<figure><img src="{{img}}/calc_pm.png" alt="The calculator: phase margin"><figcaption>Phase margin of <code>tb_opamp_ac</code>: the choices, the ngspice code they make, and the value: {{v:calc_pm}}°.</figcaption></figure>
+<p>The testbench's own <code>pm</code> is {{v:pm}}°: it assumes the phase starts at exactly 0°, while the calculator subtracts the phase at 10 Hz, which has already turned {{v:calc_pm_diff}}° (with 84 dB of gain and 17 MHz of bandwidth the first pole is at about 1 kHz, 17 MHz divided by the gain, so at 10 Hz the phase has started to turn). The calculator's definition also works for an inverting gain, whose phase starts at 180°.</p>
+<p>Fill in <em>The output</em> (name, label, unit, scale, the specification) and press <em>Add output</em>; then <em>Save setup</em> in the Simulation Environment. From now on corners, Monte Carlo and projects measure it like any other output.</p>
+<figure><img src="{{img}}/calc_outputs.png" alt="The new output"><figcaption>The new output <code>pm2</code> in the list. Its code is stored in the setup, as statements separated by <code>;</code>.</figcaption></figure>
+
+<h3>3. Reading the code</h3>
+<p>The code is plain ngspice, and worth reading: it is how you learn the language.</p>
+<pre class="fl-nocopy"><code>setplot ac1                              * the results of the ac analysis
+let pm2_g = db(v(out))                   * the gain in dB, a new vector
+let pm2_p = 180/PI*cph(v(out))           * the phase in degrees (continuous)
+meas ac pm2_p0 find pm2_p at=10          * the phase at 10 Hz
+meas ac pm2_pu find pm2_p when pm2_g=0   * the phase where the gain is 0 dB
+180 - (pm2_p0 - pm2_pu)                  * the last line is the output's value</code></pre>
+<ul>
+<li><code>setplot</code> picks the analysis whose results are measured: a testbench that runs <code>op</code>, then <code>ac</code>, has the plots <code>op1</code> and <code>ac1</code>.</li>
+<li>Every helper vector starts with the output's name (<code>pm2_g</code>, <code>pm2_p</code>...), so outputs never step on each other or on the testbench's own vectors.</li>
+<li>The code box is editable: change it, <em>Try it</em> again, and what you see is what is added.</li>
+</ul>
+
+<h3>4. In the time domain: slew rate</h3>
+<p>The transient testbench <code>tb_opamp_tran</code> offers the time-domain measurements. Its own slew rate needs the levels of the step typed in (0.91 V and 1.09 V, 20 % and 80 % of the 0.85 → 1.15 V step). The calculator finds them: it takes the minimum and maximum of the signal in the window you give, and places 20 % and 80 % between them.</p>
+<figure><img src="{{img}}/calc_slew.png" alt="The calculator: slew rate"><figcaption>Slew rate of the rising edge between 0.5 µs and 1.95 µs: {{v:calc_slew}} V/µs.</figcaption></figure>
+<p>{{v:calc_slew}} V/µs, against the testbench's {{v:srp}}: the calculator's 20 % and 80 % are of the step the output actually makes, slightly different from the input's 0.85 → 1.15 V.</p>
+
+<h3>5. What it knows</h3>
+<table>
+<tr><th>Analysis</th><th>Measurements</th></tr>
+<tr><td>Operating point</td><td>a voltage, a current or any expression of them; the power a supply delivers (−V·I)</td></tr>
+<tr><td>DC sweep</td><td>value at a sweep point; where the signal crosses a level (thresholds); the largest slope (small-signal gain); maximum, minimum</td></tr>
+<tr><td>AC</td><td>gain at a frequency (DC gain); unity-gain frequency; −3 dB bandwidth; frequency where the gain is a given value; phase at a frequency; phase margin; gain margin; peak gain</td></tr>
+<tr><td>Transient</td><td>value at a time; maximum, minimum, peak-to-peak, average, RMS, integral in a window; rise and fall time (10–90 % or 20–80 %); slew rate; delay between two signals; overshoot; settling time into a band; frequency of an oscillation</td></tr>
+<tr><td>Noise</td><td>input-referred and output noise density at a frequency</td></tr>
+</table>
+<div class="fl-note">When <em>Try it</em> says <em>No value</em>, the reason follows: a signal that does not exist (<code>no such vector</code>), or an event that never happens in the simulated range (the gain never reaches 0 dB, the edge is outside the window...). ngspice prints 0 for a measurement that failed; the calculator, and every run of the Simulation Environment, discard it.</div>

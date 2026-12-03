@@ -327,6 +327,14 @@ fossedalab selftest --pdk sky130A
      125 C. Specs of its own: power <= 160 uW, A0 >= 75 dB, input range 0.8 / 1.1 V, swing
      0.45 / 1.45 V, noise <= 550 nV/rtHz at 1 kHz (every corner passes, as with IHP). No
      layout, and no exercise solution, for sky130 yet. The IHP example is unchanged.
+   * Done (7.3): `fossedalab shots --pdk sky130A` (no layout parts) writes
+     `content/values/sky130A.json` and the pictures in `content/img/sky130A/`. The sky130
+     chapters (`content/pdk/sky130A/`): overview, getting started, schematic, simulation,
+     Verilog-A, corners, calculator, sweeps, Monte Carlo, model Monte Carlo, projects,
+     characterisation 13.1-13.6. Shown with IHP, with the note: layout, verification,
+     post-layout, exercise. Shared as they are: 13, 14, reference, admin. What differs is
+     said in the text: temperature dominates the corners, process spreads less than
+     mismatch, CMRR is set by mismatch, the narrower input range.
    * Each PDK adds about 10 minutes to `fossedalab shots`, and that run is the
      strictest test of steps 4–5 on a real design.
    * The videos stay IHP.

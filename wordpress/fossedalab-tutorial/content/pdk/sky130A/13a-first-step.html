@@ -1,0 +1,57 @@
+<p>In this part you create a project from nothing and give it its first step: the op-amp's offset, power and supply current over the 15 corners. You work in your library <code>work</code>; the tutorial library stays as it is, as a reference.</p>
+
+<div class="fl-step"><h4>1. Copy the offset testbench into your library</h4>
+<ol>
+<li>In the Library Manager, select library <code>opamp_tut</code>, cell <code>tb_opamp_offset</code>.</li>
+<li><em>Cell &gt; Copy cell...</em>. <em>To library</em>: <code>work</code>; <em>New cell name</em>: <code>tb_offset</code>. OK.</li>
+</ol>
+<p>The copy brings the testbench's Simulation Environment setups with it (renamed <code>tb_offset.simenv.json</code>, ...). Its op-amp is still <code>opamp_tut/opamp</code>: a testbench is a separate cell from the circuit it tests.</p>
+</div>
+
+<div class="fl-step"><h4>2. A setup that also measures power</h4>
+<p>The testbench only prints <code>vos</code>. Power and supply current can be added in the Simulation Environment, without touching the schematic, and in a <strong>named setup</strong> so the default one stays as it is.</p>
+<ol>
+<li>Select <code>work / tb_offset</code> and press <em>Sim. Environment</em>.</li>
+<li><em>Save as...</em> (next to <em>Setup</em>): name <code>full</code>. The window now edits setup <code>full</code>, a copy of the default one.</li>
+<li>Tab <em>Outputs</em>, <em>Add</em>:
+<table>
+<tr><th>Field</th><th>Power</th><th>Supply current</th></tr>
+<tr><td>Name</td><td><code>pdiss</code></td><td><code>idd</code></td></tr>
+<tr><td>Expression</td><td><code>-v(vdd) * i(vvdd)</code></td><td><code>-i(vvdd)</code></td></tr>
+<tr><td>Label</td><td>Power</td><td>Supply current</td></tr>
+<tr><td>Upper limit (spec)</td><td>160</td><td>100</td></tr>
+<tr><td>Scale</td><td>1e6</td><td>1e6</td></tr>
+<tr><td>Unit</td><td>uW</td><td>uA</td></tr>
+</table></li>
+<li><em>Save setup</em>.</li>
+</ol>
+<p>An expression is ngspice's language, added at the end of the testbench's <code>.control</code> block, after its <code>op</code>. <code>i(vvdd)</code> is the current into the + terminal of source <code>VVDD</code>, which is negative for a source that delivers current: hence the minus signs.</p>
+<figure><img src="{{img}}/ade_output_dialog.png" alt="An output with an expression"><figcaption>Output <code>pdiss</code>: computed by an expression, with its specification, scale and unit.</figcaption></figure>
+<figure><img src="{{img}}/ade_full_outputs.png" alt="Outputs of setup full"><figcaption>Setup <code>full</code> of <code>tb_offset</code>: the offset the testbench prints, and the two outputs computed by expressions.</figcaption></figure>
+</div>
+
+<div class="fl-step"><h4>3. Create the project</h4>
+<ol>
+<li>In the Library Manager, menu <em>Projects &gt; New project...</em></li>
+<li>Name: <code>my_datasheet</code> (letters, digits and _). OK.</li>
+</ol>
+<figure><img src="{{img}}/lm_projects_menu.png" alt="The Projects menu"><figcaption>Menu <em>Projects</em>: the Project window, a new project, and the projects of your workspace.</figcaption></figure>
+<p>The Project window opens on the new, empty project. Type a title if you like (<em>Save</em> keeps it). Projects belong to the workspace, not to a library: <code>projects/my_datasheet.project.json</code>.</p>
+</div>
+
+<div class="fl-step"><h4>4. The first step</h4>
+<ol>
+<li><em>Add step...</em></li>
+<li><em>Library</em>: <code>work</code>. <em>Testbench</em>: <code>tb_offset</code>; the step name follows it: <code>offset</code>.</li>
+<li><em>Setup</em>: <code>full</code>. <em>Analysis</em>: <code>corners</code> (the 15 corners of the setup).</li>
+<li>OK.</li>
+</ol>
+<figure><img src="{{img}}/proj_new_step.png" alt="The new step"><figcaption>Step <code>offset</code>: testbench <code>work/tb_offset</code>, its setup <code>full</code>, over the corners. No inputs: it is the first step.</figcaption></figure>
+<p>Every change to the steps is saved at once; there is nothing else to save.</p>
+</div>
+
+<div class="fl-step"><h4>5. Run it</h4>
+<p><em>Run project</em>. The tab <em>Log</em> shows the 15 corners running, then the tab <em>Results</em> the three outputs:</p>
+<figure><img src="{{img}}/proj_my_first.png" alt="First results"><figcaption>One step, three outputs over 15 corners: offset −0.21 to −0.18 mV, power 142.0 to 151.9 µW.</figcaption></figure>
+<p>Click a row to see its bar chart (one bar per corner). Nothing here needed a project yet: the Simulation Environment would have given the same. The next part is where the project starts to matter.</p>
+</div>

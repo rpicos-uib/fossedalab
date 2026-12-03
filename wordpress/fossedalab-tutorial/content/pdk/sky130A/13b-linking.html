@@ -1,0 +1,48 @@
+<p>Now the project earns its keep: a second step, the open-loop gain, that takes the offset of the first one, corner by corner.</p>
+
+<div class="fl-step"><h4>1. Copy the open-loop testbench</h4>
+<p>Select <code>opamp_tut / tb_opamp_ol</code>, <em>Cell &gt; Copy cell...</em>, to library <code>work</code>, name <code>tb_ol</code>.</p>
+<p>Open its schematic (button <em>Schematic</em>) and look at the two things that make it work with a project (chapter 12):</p>
+<ul>
+<li>INN is driven by <code>VINN = {vcm+vos}</code>;</li>
+<li><code>vos</code> is a design variable: <code>.param vos=0</code> in the NGSPICE block.</li>
+</ul>
+<p>Any <code>.param</code> of a testbench is a design variable, and any design variable can be an input of a step. That is the whole interface between a testbench and a project.</p>
+</div>
+
+<div class="fl-step"><h4>2. (Optional) add the gain margin</h4>
+<p>As in part 13.1: <em>Sim. Environment</em> of <code>work/tb_ol</code>, <em>Save as...</em> <code>full</code>, tab <em>Outputs</em>, <em>Add</em>:</p>
+<table>
+<tr><th>Name</th><th>Expression</th><th>Label</th><th>Lower limit</th><th>Scale</th><th>Unit</th></tr>
+<tr><td><code>gm180</code></td><td><code>meas ac gm180 find gain when phase=-180</code></td><td>Gain margin</td><td>10</td><td>-1</td><td>dB</td></tr>
+</table>
+<p>The gain margin is how far below 0 dB the gain is where the phase reaches −180°. The <code>meas</code> gives that gain (negative, −13.6 dB at tt); <em>Scale</em> −1 shows it as the usual positive margin. <em>Save setup</em>.</p>
+</div>
+
+<div class="fl-step"><h4>3. The second step, with its input</h4>
+<ol>
+<li>In the Project window, <em>Add step...</em>: library <code>work</code>, testbench <code>tb_ol</code>, setup <code>full</code> (or the default if you skipped step 2), analysis <code>corners</code>. Change the name <code>ol</code> to <code>gain</code>.</li>
+<li><em>Add input...</em>:
+<ul>
+<li><em>Design variable of tb_ol</em>: <code>vos</code>;</li>
+<li><em>takes from step</em>: <code>offset</code>; <em>output</em>: <code>vos</code>;</li>
+<li><em>as</em>: <em>the same corner / Monte Carlo run</em>.</li>
+</ul>
+The expression below becomes <code>offset.vos</code>. OK, and OK.</li>
+</ol>
+<figure><img src="{{img}}/proj_my_gain_input.png" alt="Input vos of step gain"><figcaption>The input: design variable <code>vos</code> of <code>tb_ol</code> takes output <code>vos</code> of step <code>offset</code>, corner by corner.</figcaption></figure>
+<p>The steps list now numbers <code>gain</code> second, after <code>offset</code>: the order comes from the inputs, not from the order you added the steps in.</p>
+</div>
+
+<div class="fl-step"><h4>4. Run, and see what was given</h4>
+<p><em>Run project</em>. The log says:</p>
+<pre class="fl-nocopy"><code>=== step offset: work/tb_offset [full], corners
+  unchanged since the last run: results kept
+=== step gain: work/tb_ol [full], corners
+running 15 corners
+  ...</code></pre>
+<p><code>offset</code> did not run again: its testbench, setup and inputs are the same as last time. <code>gain</code> ran with, at each corner, the offset of that corner. Tab <em>Inputs given</em> (select step <code>gain</code>) shows the values it received:</p>
+<figure><img src="{{img}}/proj_my_gain_results.png" alt="Inputs given to step gain"><figcaption>The offset each corner of <code>gain</code> received, in volts (SPICE units, not the mV of the table).</figcaption></figure>
+<p>The results: output level 0.995–1.000 V at every corner (the op-amp sits at its own operating point), DC gain 82.1–84.7 dB, UGF 14.0–19.8 MHz.</p>
+<div class="fl-note">Try it: edit the input (double-click the step, then the input) to <code>offset.vos * 0</code> and run. Only <code>gain</code> runs, and its output falls to the bottom of its swing: with 84 dB of gain, an offset of 0.2 mV left uncorrected is 3 V at the output. Without the offset correction the op-amp is no longer at its operating point. Put <code>offset.vos</code> back.</div>
+</div>

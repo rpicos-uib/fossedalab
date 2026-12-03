@@ -1,0 +1,33 @@
+<p>Every number of this page comes from one press of <em>Run project</em> on <code>opamp_full</code> (and your <code>my_datasheet</code> gives the same ones for offset, gain and CMRR).</p>
+
+<h3>Conditions and results</h3>
+<p>V<sub>DD</sub> = 1.8 V, V<sub>CM</sub> = 1.0 V, I<sub>BIAS</sub> = 10 µA, C<sub>L</sub> = 1 pF. <em>Corners</em>: the 15 corners (5 process corners × −40, 27, 125 °C; slew rate and settling at 27 °C only). <em>Typical</em>: tt, 27 °C. <em>Mismatch</em>: 100 Monte Carlo runs at tt, 27 °C.</p>
+<table>
+<tr><th>Parameter</th><th>Corners: min … max</th><th>Typical</th><th>Mismatch: mean ± σ</th><th>Spec</th></tr>
+<tr><td>Input offset (mV)</td><td>−0.21 … −0.18</td><td>−0.19</td><td>−0.72 ± 2.49</td><td>±5</td></tr>
+<tr><td>Power (µW)</td><td>142.0 … 151.9</td><td>147.0</td><td>147.1 ± 1.6</td><td>≤ 160</td></tr>
+<tr><td>Supply current (µA)</td><td>78.9 … 84.4</td><td>81.7</td><td>81.7 ± 0.9</td><td></td></tr>
+<tr><td>DC gain (dB)</td><td>82.1 … 84.7</td><td>83.7</td><td>83.67 ± 0.04</td><td>≥ 75</td></tr>
+<tr><td>Unity-gain frequency (MHz)</td><td><strong>14.0</strong> … 19.8</td><td>17.1</td><td>17.10 ± 0.30</td><td>≥ 15</td></tr>
+<tr><td>Phase margin (°)</td><td>60.8 … 62.1</td><td>61.1</td><td>61.1 ± 0.5</td><td>≥ 55</td></tr>
+<tr><td>Gain margin (dB)</td><td>13.5 … 14.0</td><td>13.6</td><td>13.6 ± 0.1</td><td>≥ 10</td></tr>
+<tr><td>CMRR, 10 Hz (dB)</td><td>66.2 … 92.9</td><td>77.8</td><td>80.9 ± 9.2</td><td>≥ 60</td></tr>
+<tr><td>PSRR<sup>+</sup>, 10 Hz (dB)</td><td>62.8 … 74.9</td><td>70.4</td><td>70.2 ± 0.7</td><td>≥ 50</td></tr>
+<tr><td>Input noise, 1 kHz (nV/√Hz)</td><td>442 … 502</td><td>463</td><td></td><td>≤ 550</td></tr>
+<tr><td>Input noise, 1 MHz (nV/√Hz)</td><td>33.5 … 47.2</td><td>38.7</td><td></td><td>≤ 50</td></tr>
+<tr><td>Input common-mode range (V)</td><td>worst 0.77 … 1.10</td><td>0.71 … 1.20</td><td></td><td>includes 0.8 … 1.1</td></tr>
+<tr><td>Output swing (V)</td><td>worst 0.41 … 1.47</td><td>0.35 … 1.51</td><td></td><td>0.45 … 1.45</td></tr>
+<tr><td>Slew rate, rising / falling (V/µs)</td><td>10.8 … 10.8 / 10.6 … 10.8</td><td>10.8 / 10.7</td><td></td><td>≥ 10</td></tr>
+<tr><td>Settling to 1 mV (ns)</td><td>53 … 54</td><td>54</td><td></td><td>≤ 250</td></tr>
+</table>
+<p>Everything meets its specification except one: the unity-gain frequency falls below 15 MHz in 5 of the 15 corners, the five at 125 °C (down to 14.0 MHz at ss, 125 °C). The process corners hardly matter for this op-amp in SKY130; the temperature does (chapter 8). Compared with the IHP SG13G2 version: 26 dB more gain, a much better CMRR and PSRR, for 1.6 times the power, and a narrower input range for a wider supply.</p>
+<figure><img src="{{img}}/full_gain_bars_ugf.png" alt="UGF per corner"><figcaption>Unity-gain frequency per corner: red bars miss the 15 MHz specification.</figcaption></figure>
+<p>That is a design decision to make, and the project makes it cheap to explore. The bias current is the obvious knob (the UGF is g<sub>m1</sub>/C<sub>c</sub>, and g<sub>m1</sub> grows with the current), at the price of power. Change <code>ibias</code> in the setups (or make it a corner variable), press <em>Run project</em>, and the whole datasheet is redone, CMRR, noise and input range included, without forgetting a testbench.</p>
+
+<h3>Exercises</h3>
+<ol>
+<li><strong>Trade-off.</strong> Find the bias current that meets UGF ≥ 15 MHz at every corner. What does it cost in power, and what happens to the phase margin? (Corners with a different <code>ibias</code>: Simulation Environment, tab <em>Corners</em>, row <code>ibias</code>; do it in every testbench of the project, or put the change in a named setup.)</li>
+<li><strong>A new specification.</strong> Add the 1/f noise corner frequency: where the input noise is √2 times the white floor. Hint: a second <code>noise</code> analysis is not needed; walk <code>inoise_spectrum</code> as <code>tb_opamp_icmr</code> walks its gains.</li>
+<li><strong>Mismatch everywhere.</strong> Add <code>range_mc</code> and <code>swing_mc</code> steps. Which inputs do they need from which steps, run by run?</li>
+<li><strong>Your op-amp.</strong> Copy the project's testbenches to your library (<em>Cell &gt; Copy cell...</em>) and replace the op-amp in each by yours (same pins). Then <em>Copy as...</em> the project, point every step to your library (<em>Edit...</em>), and run it: your design's datasheet.</li>
+</ol>

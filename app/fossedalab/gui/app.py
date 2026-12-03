@@ -1070,7 +1070,7 @@ Right-click anything for all actions. Typical flow for a block:
   1. New cell (with a schematic), draw it with ipin/opin/iopin pins.
   2. Create symbol from schematic pins.
   3. New testbench for the cell, then Simulate.
-  4. New view > Layout, draw it in KLayout (IHP PCells).
+  4. New view > Layout, draw it in KLayout (the PDK's PCells).
   5. Run DRC, LVS, PEX; simulate with extracted views.
 
 Inside xschem and KLayout, the FOSSEDAlab menu links back here:

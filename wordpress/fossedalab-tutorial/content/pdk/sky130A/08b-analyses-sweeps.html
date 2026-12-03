@@ -1,0 +1,75 @@
+<p>So far every testbench carries its analyses in its <code>.control</code> block: <code>op</code>, <code>ac dec 50 1 10G</code>, <code>tran 1n 6u</code>... typed in ngspice's language. The Simulation Environment can also hold them as <strong>forms</strong>, the way commercial tools do: you choose the analysis and fill in its numbers, and FOSSEDAlab writes the commands. And it can run a <strong>parametric sweep</strong>: the same testbench for many values of a design variable or of the temperature, with each output plotted against it.</p>
+
+<h3>1. The tab Analyses</h3>
+<p>Simulation Environment of <code>tb_opamp_ac</code>, first tab. Make a setup of your own for this chapter first (<em>Save as...</em>, name <code>forms</code>), so the default one stays as it is. An empty list means what you have used so far: the testbench's own <code>.control</code> block runs, and the tab says which analyses it has (here <code>op1</code>, <code>ac1</code>).</p>
+<figure><img src="{{img}}/ana_empty.png" alt="The tab Analyses, empty"><figcaption>No analyses in the setup: the testbench's own <code>.control</code> block runs.</figcaption></figure>
+<p>Press <em>Import from testbench</em>: FOSSEDAlab reads that block and turns every analysis it finds into a form. From now on, <strong>the list replaces the block</strong>: what the setup runs is what you see here.</p>
+<figure><img src="{{img}}/ana_list.png" alt="The analyses as a list"><figcaption>The two analyses of <code>tb_opamp_ac</code>, now in the setup: an operating point and an AC sweep from 1 Hz to 10 GHz.</figcaption></figure>
+<p>Double-click one (or <em>Edit</em>) to see its form. Every field says what it is; the ngspice command it makes is written below as you type, and a wrong value is refused with the reason (a logarithmic sweep cannot start at 0 Hz, a step longer than the simulation...).</p>
+<figure><img src="{{img}}/ana_ac_form.png" alt="The AC form"><figcaption>The AC analysis: sweep type, points, start and stop frequency, and the command they make: <code>ac dec 50 1 10G</code>.</figcaption></figure>
+<table>
+<tr><th>Button</th><th>Analysis</th><th>Its form</th></tr>
+<tr><td><em>op</em></td><td>Operating point</td><td>nothing to fill in</td></tr>
+<tr><td><em>dc</em></td><td>DC sweep</td><td>the source to sweep (from the testbench's list, or <code>TEMP</code>), start, stop, step; optionally a second source, for a family of curves</td></tr>
+<tr><td><em>ac</em></td><td>AC (small signal)</td><td>dec / oct / lin, points, start and stop frequency</td></tr>
+<tr><td><em>tran</em></td><td>Transient</td><td>step, stop time; optionally when to start saving, the largest internal step, initial conditions</td></tr>
+<tr><td><em>noise</em></td><td>Noise</td><td>the output (<code>v(out)</code> or <code>v(out,ref)</code>), the input source, and the frequency sweep</td></tr>
+</table>
+<p><em>Enable / disable</em> keeps an analysis in the list without running it; <em>Up</em> and <em>Down</em> change the order (it is the order of the plots: <code>op1</code>, <code>ac1</code>...). <em>Show ngspice commands</em> shows the block FOSSEDAlab writes, with your outputs' measurements at the end. For this setup:</p>
+<pre class="fl-nocopy"><code>.control
+* --- analyses set up in the FOSSEDAlab Simulation Environment ---
+save all
+op
+write tb_opamp_ac.raw
+set appendwrite
+ac dec 50 1 10G
+write tb_opamp_ac.raw
+.endc</code></pre>
+<p>Every analysis is written to the same <code>.raw</code> file, so <em>Waveforms of last run</em> shows all of them after <em>Run nominal</em>.</p>
+
+<h3>2. Measure with Outputs</h3>
+<p>With the block replaced, what it measured with <code>meas</code>, <code>let</code> and <code>print</code> (the DC gain <code>a0</code>, the <code>ugf</code>, the <code>pm</code>...) no longer runs. Measure them as outputs instead: tab <em>Outputs</em>, <em>Calculator...</em> (chapter 8.1), which now offers the measurements of the analyses in the list. Three outputs are enough here:</p>
+<ul>
+<li><code>a0</code>: <em>Gain at a frequency</em>, <code>v(out)</code> at 10 Hz;</li>
+<li><code>ugf</code>: <em>Unity-gain frequency</em> of <code>v(out)</code>;</li>
+<li><code>pm</code>: <em>Phase margin</em> of <code>v(out)</code>.</li>
+</ul>
+<p><em>Run nominal</em> gives what the testbench gave: {{v:a0}} dB and {{v:ugf}} MHz, and a phase margin of {{v:calc_pm}}° (the calculator's definition, {{v:calc_pm_diff}}° above the testbench's own: chapter 8.1). Corners, Monte Carlo, sweeps and projects use the forms exactly as they used the block.</p>
+<div class="fl-note">Analyses as forms or a <code>.control</code> block in the schematic: both are fine, and a setup uses one or the other. The forms are quicker to change and to read, and can be different in each setup of the same testbench (a long transient in one, a short one in another). The block can do anything ngspice can (loops, <code>alter</code>, several plots of the same analysis...). <em>Import from testbench</em> goes from the block to the forms; deleting every analysis goes back to the block.</div>
+
+<h3>3. A parametric sweep</h3>
+<p>How much bias current does the op-amp need to keep its unity-gain frequency above the 15 MHz specification, and does it still do so when hot? Corners answer for a few fixed cases; a <strong>parametric sweep</strong> answers for a range. It needs no analyses of its own: it uses the setup's (forms or block). Go back to the default setup (or make another named one, here <code>sweep</code>) and open the tab <em>Parametric sweep</em>.</p>
+<ol>
+<li><em>Add</em>. <em>Variable</em>: <code>ibias</code> (the list holds the design variables, and <code>temp</code> for the temperature). <em>Values</em>: <em>From / To, linear, by step</em>, from 4u to 12u, step 2u. The values appear as you type: 4u 6u 8u 10u 12u.</li>
+<li><em>Add</em> again: <code>temp</code>, <em>List of values</em>, <code>-40 27 125</code>.</li>
+<li>The tab says <em>15 runs</em>: every combination, 5 × 3. <em>Run sweep</em>.</li>
+</ol>
+<figure><img src="{{img}}/sweep_form.png" alt="A swept variable"><figcaption>One swept variable: <code>ibias</code> from 4 µA to 12 µA in steps of 2 µA.</figcaption></figure>
+<p>The values can be given in five ways:</p>
+<table>
+<tr><th>Values</th><th>Example</th><th>Gives</th></tr>
+<tr><td>List of values</td><td><code>1.62 1.8 1.98</code></td><td>exactly those</td></tr>
+<tr><td>From / To, linear, by step</td><td>4u to 12u, step 2u</td><td>4u 6u 8u 10u 12u</td></tr>
+<tr><td>From / To, linear, number of points</td><td>1.0 to 1.4, 5 points</td><td>1 1.1 1.2 1.3 1.4</td></tr>
+<tr><td>From / To, logarithmic, points per decade</td><td>1u to 100u, 2 per decade</td><td>1u 3.16u 10u 31.6u 100u</td></tr>
+<tr><td>From / To, logarithmic, number of points</td><td>1u to 1m, 4 points</td><td>1u 10u 100u 1m</td></tr>
+</table>
+<figure><img src="{{img}}/sweep_tab.png" alt="The tab Parametric sweep"><figcaption>Two swept variables: 15 runs. Ticking <em>at every enabled corner</em> would run all 15 at each corner of the tab Corners.</figcaption></figure>
+
+<h3>4. Reading the results</h3>
+<p>The tab <em>Results</em> has one column per run, titled with its values (<code>4u / -40</code> is <code>ibias</code> = 4 µA at −40 °C), and one row per output, checked against its specification. Click an output to plot it against the <strong>first</strong> swept variable, one curve for every value of the others.</p>
+<figure><img src="{{img}}/sweep_results.png" alt="Sweep results"><figcaption>The unity-gain frequency against the bias current, at three temperatures. The dashed line is the specification (≥ 15 MHz); crosses mark the runs that fail it.</figcaption></figure>
+<p>What it says:</p>
+<ul>
+<li>The unity-gain frequency grows with the bias current, a little less than in proportion (more current: more transconductance in the input pair, but it grows more slowly than the current): 7.92 MHz at 4 µA, 17.09 MHz at 10 µA, 19.67 MHz at 12 µA, at 27 °C.</li>
+<li>Temperature costs a lot: at 10 µA it falls from 19.61 MHz at −40 °C to 14.18 MHz at 125 °C (the mobility drops). To meet 15 MHz at 27 °C the op-amp needs about 8.5 µA; at 125 °C about 11 µA (12 µA gives 16.37 MHz). So the hot corners of chapter 8 are fixed by a bias current 10 % higher, for 10 % more power.</li>
+<li>Every other output comes for free: the phase margin improves at low current (65.2° at 4 µA, 125 °C), the gain falls slightly with current, and the power grows with it.</li>
+</ul>
+<p>The numbers are in <code>results.csv</code> (<em>Open results.csv</em>), one row per run, with the swept values as columns, ready for a spreadsheet.</p>
+
+<h3>5. From the command line</h3>
+<p>The same, without the window (and without changing the saved setup, unless you add <code>--save</code>):</p>
+<pre><code>fossedalab sweep opamp_tut tb_opamp_ac --var ibias=4u:12u:2u --var temp=-40,27,125</code></pre>
+<p><code>--var</code> takes <code>a,b,c</code> (a list), <code>start:stop:step</code>, <code>lin:start:stop:points</code>, <code>dec:start:stop:points-per-decade</code> or <code>log:start:stop:points</code>; <code>--corners</code> runs every point at every enabled corner. And <code>fossedalab analyses opamp_tut tb_opamp_ac --setup forms</code> lists a setup's analyses with the commands they write (<code>--import</code>, <code>--add "tran 1n 6u"</code>, <code>--clear</code>).</p>
+
+<div class="fl-note">A sweep is one simulation per combination, run in parallel like corners (as many at a time as <em>Parallel jobs</em> in the tab Monte Carlo). Two variables of 10 values each are 100 runs: start coarse, then zoom in where the curve crosses the specification.</div>

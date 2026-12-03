@@ -1,6 +1,6 @@
 """Retake the tutorial's screenshots and numbers, from the tool.
 
-    fossedalab shots [--out ~/fossedalab-shots] [--live]
+    fossedalab shots [--out ~/fossedalab-shots] [--live] [--pdk sky130A]
 
 or Tools > Retake tutorial screenshots in the Library Manager. Builds the
 reference op-amp from scratch in OUT (never your workspace), runs every
@@ -11,6 +11,9 @@ By default everything happens on a private virtual display, so you can keep
 working. With ``live`` the windows open on your own display (e.g. your X2Go
 session) and the pictures show your desktop: do not touch the mouse or the
 keyboard until it ends (about 10 minutes).
+
+With a PDK other than IHP SG13G2, the example is that PDK's op-amp, and the
+numbers are compared with that PDK's tutorial values.
 """
 
 from __future__ import annotations
@@ -38,7 +41,7 @@ def _free_display() -> int:
     raise RuntimeError("no free X display number between :70 and :99")
 
 
-def run(out: Path, live: bool = False, echo: Echo = print) -> int:
+def run(out: Path, live: bool = False, echo: Echo = print, pdk: str = "ihp-sg13g2") -> int:
     """Run the capture; returns its exit code. Screenshots in out/screenshots."""
 
     out = Path(out).expanduser()
@@ -61,7 +64,7 @@ def run(out: Path, live: bool = False, echo: Echo = print) -> int:
         return 2
     try:
         p = subprocess.Popen([sys.executable, "-u", "-m", "fossedalab.examples.shots", str(out / "work"),
-                              str(out / "screenshots")], env=env, stdout=subprocess.PIPE,
+                              str(out / "screenshots"), pdk], env=env, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True, errors="replace")
         assert p.stdout is not None
         with open(out / "shots.log", "w") as log:
@@ -195,5 +198,6 @@ def compare(out: Path, pdk: str = "ihp-sg13g2") -> list[tuple[str, str, str]]:
 def write_values(out: Path, pdk: str = "ihp-sg13g2") -> Path:
     """out/values-<pdk>.json: copy it to the tutorial's content/values/ to publish these numbers."""
     p = Path(out).expanduser() / f"values-{pdk}.json"
-    p.write_text(json.dumps({"pdk": pdk, **values(out)}, indent=1) + "\n")
+    vals = {k: v for k, v in values(out).items() if v != "?"}       # e.g. no layout numbers
+    p.write_text(json.dumps({"pdk": pdk, **vals}, indent=1) + "\n")
     return p

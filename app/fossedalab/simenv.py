@@ -28,7 +28,7 @@ same testbench with the op-amp's transistors and with its Verilog-A model.
 
 How a run works: the testbench is netlisted once with xschem; then, for every
 job (a corner or a Monte Carlo sample) the netlist is copied with
-  * the IHP model sections replaced (.lib cornerMOSlv.lib mos_tt -> mos_ss, ...),
+  * the PDK's model sections replaced (IHP: .lib cornerMOSlv.lib mos_tt -> mos_ss, ...),
   * every ``.param <variable>=`` line set to the job's value,
   * the temperature set (.option temp / .param temp),
   * for Monte Carlo, ``.option seed=<n>`` so each run draws new random values,

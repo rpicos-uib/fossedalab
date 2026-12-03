@@ -1,0 +1,53 @@
+<p>A Monte Carlo run of the transistor-level op-amp simulates 9 devices plus, after layout, hundreds of parasitic capacitors. In a system with ten op-amps (a filter, a ΔΣ modulator) and long transients that becomes very slow. The usual way out: characterise the op-amp once with transistor-level Monte Carlo, then give its <strong>Verilog-A model</strong> parameters with the same statistical distribution, and run the system-level Monte Carlo with the model. This chapter does it for the op-amp itself, so we can check that the model reproduces the transistor-level statistics.</p>
+
+<h3>What you need</h3>
+<ul>
+<li>The Verilog-A view of <code>opamp</code> and the setup <code>model</code> of <code>tb_opamp_ac</code>, which simulates it (chapter 4).</li>
+<li>The transistor-level Monte Carlo of <code>tb_opamp_ac</code> (its default setup), mismatch, 200 runs (chapter 9).</li>
+</ul>
+
+<h3>1. How the model gets random parameters</h3>
+<p>In the Simulation Environment, tab <em>Views</em>, a model's parameters are not only numbers: they can be any expression of the design variables. To make each Monte Carlo run draw a new op-amp, give each parameter a Gaussian distribution whose mean and standard deviation are design variables:</p>
+<pre class="fl-nocopy"><code>A0dB = agauss(A0dB_mean, A0dB_sd, 1)
+GBW  = agauss(GBW_mean, GBW_sd, 1)
+VOS  = agauss(VOS_mean, VOS_sd, 1)
+SR   = 10.6e6</code></pre>
+<p><code>agauss(mean, sd, 1)</code> draws a new value every time ngspice reads the netlist, with the random seed of the run. The Simulation Environment gives every Monte Carlo run its own seed, so every run gets a different op-amp, exactly as with the transistors. With the <code>_sd</code> variables at 0 every run is the nominal op-amp.</p>
+<figure><img src="{{img}}/ade_va_view_dialog.png" alt="The model's parameters"><figcaption>Double-click the op-amp in tab <em>Views</em>: the view, and the model's parameters with their defaults and comments, read from <code>opamp.va</code>.</figcaption></figure>
+
+<h3>2. Take the statistics from the transistor-level Monte Carlo</h3>
+<p>Open the Simulation Environment of <code>tb_opamp_ac</code>, tab <em>Results</em> (after the Monte Carlo of chapter 9), and read the mean and σ of three outputs. Convert them to the model's parameters and units:</p>
+<table>
+<tr><th>Transistor-level output</th><th>Mean</th><th>σ</th><th>Model variable</th><th>_mean</th><th>_sd</th></tr>
+<tr><td>DC gain</td><td>83.68 dB</td><td>0.036 dB</td><td>A0dB</td><td>83.68</td><td>0.0356</td></tr>
+<tr><td>Unity-gain frequency</td><td>17.10 MHz</td><td>0.284 MHz</td><td>GBW (Hz)</td><td>1.71e7</td><td>2.84e5</td></tr>
+<tr><td>Output offset</td><td>−0.69 mV</td><td>2.63 mV</td><td>VOS (V)</td><td>−0.682e-3</td><td>2.63e-3</td></tr>
+</table>
+<p>For a one-pole op-amp the unity-gain frequency <em>is</em> the gain-bandwidth product, so GBW takes the UGF statistics. VOS is input-referred: add the follower's gain error (V<sub>CM</sub> − V<sub>DD</sub>/2)/A0 = 0.1 V / 15300 = 0.007 mV to the mean (chapter 4: with SKY130's 84 dB of gain it is negligible); the σ stays.</p>
+<div class="fl-note">This is a simplification worth saying: the three parameters are drawn independently, as if they were uncorrelated. For mismatch that is a good approximation (the offset depends on the differences between twin devices, the gain and bandwidth on their sums). For process variation it is not: when the NMOS are fast, gain and bandwidth move together.</div>
+
+<h3>3. Enter them in the Simulation Environment</h3>
+<ol>
+<li>Select <code>tb_opamp_ac</code>, press <em>Sim. Environment</em>, and choose the setup <code>model</code> in the list next to <em>Setup</em>.</li>
+<li>Tab <em>Views</em>: double-click <code>opamp_tut / opamp</code> and type the four parameters above (copy them from here). The row shows them.</li>
+<li>Tab <em>Design variables</em>: <em>Add</em> the six variables <code>A0dB_mean</code>, <code>A0dB_sd</code>, <code>GBW_mean</code>, <code>GBW_sd</code>, <code>VOS_mean</code>, <code>VOS_sd</code> with the values of the table. (<code>vdd</code>, <code>vcm</code>, <code>ibias</code>, <code>cl</code> stay.)</li>
+<li>Tab <em>Monte Carlo</em>: Number of runs 200, Starting run 1. The analysis variation only changes SKY130's transistor models, and this setup has no transistors: leave it as it is.</li>
+<li><em>Run Monte Carlo</em>.</li>
+</ol>
+<figure><img src="{{img}}/ade_va_views.png" alt="The model's parameters in the Views tab"><figcaption>Setup <code>model</code>: the op-amp is simulated from its Verilog-A view, with random parameters.</figcaption></figure>
+<figure><img src="{{img}}/ade_va_variables.png" alt="Model statistics as design variables"><figcaption>The statistics of the transistor-level Monte Carlo, entered as design variables.</figcaption></figure>
+
+<h3>4. Compare</h3>
+<figure><img src="{{img}}/ade_va_mc_results.png" alt="Model Monte Carlo results"><figcaption>Monte Carlo with the Verilog-A model: 200 runs.</figcaption></figure>
+<table>
+<tr><th>Output (200 runs)</th><th>Transistors: mean ± σ</th><th>Model: mean ± σ</th></tr>
+<tr><td>DC gain</td><td>83.68 ± 0.036 dB</td><td>83.68 ± 0.037 dB</td></tr>
+<tr><td>Unity-gain frequency</td><td>17.10 ± 0.284 MHz</td><td>17.10 ± 0.306 MHz</td></tr>
+<tr><td>Output offset</td><td>{{v:mc_vos_mean}} ± {{v:mc_vos_std}} mV</td><td>{{v:va_mc_vos_mean}} ± {{v:va_mc_vos_std}} mV</td></tr>
+<tr><td>Offset yield (±5 mV)</td><td>94.0 %</td><td>93.5 %</td></tr>
+<tr><td>Phase margin</td><td>61.11 ± 0.47°</td><td><strong>89.39 ± 0.011°</strong></td></tr>
+</table>
+<figure><img src="{{img}}/va_mc_hist_vos.png" alt="Offset histogram with the model"><figcaption>The model's offset distribution: compare it with the transistor-level histogram of chapter 9.</figcaption></figure>
+<p>Gain, bandwidth and offset are reproduced: the differences (0.01 mV in the mean offset, 3 % in its σ, 8 % in the σ of the bandwidth) are what two independent sets of 200 samples give (the uncertainty of a mean is σ/√N = 2.63/√200 = 0.19 mV; of a σ, about 5 %). The model's Monte Carlo is as good as the transistors' for everything the model contains.</p>
+<figure><img src="{{img}}/va_mc_hist_pm.png" alt="Phase margin histogram with the model"><figcaption>The phase margin with the model: always 89.4°. A one-pole model cannot do anything else.</figcaption></figure>
+<p>The phase margin is not reproduced at all: 89.4° in every run, while the transistors give 61.1° ± 0.5°. The model has no second pole, so it would say that any feedback circuit built with this op-amp is perfectly stable and never rings. That is the next step: your exercise.</p>

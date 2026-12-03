@@ -448,9 +448,10 @@ class SimEnvWindow(tk.Toplevel):
         # Corners: a grid with one column per corner
         f = ttk.Frame(self.nb, padding=8)
         self.nb.add(f, text="Corners")
+        fams = ", ".join(x.label for x in simenv.families(self.ws.pdk)) or "none"
         ttk.Label(f, style="Muted.TLabel", wraplength=1000, text=(
-            "One column per corner. Rows: the IHP model section of transistors, capacitors and "
-            "resistors, the temperature, and every design variable (empty: the nominal value from "
+            f"One column per corner. Rows: the section of each of {self.ws.pdk_name}'s model libraries "
+            f"({fams}), the temperature, and every design variable (empty: the nominal value from "
             "Design variables). Click a corner's name to select its column. Only ticked corners run.")).pack(anchor="w")
         holder = ttk.Frame(f)
         holder.pack(fill="both", expand=True, pady=6)
@@ -499,7 +500,7 @@ class SimEnvWindow(tk.Toplevel):
         f = ttk.Frame(self.nb, padding=8)
         self.nb.add(f, text="Monte Carlo")
         ttk.Label(f, style="Muted.TLabel", wraplength=900, text=(
-            "Each run draws new random device parameters from IHP's statistical models. "
+            f"Each run draws new random device parameters from {self.ws.pdk_name}'s statistical models. "
             "'mismatch': device-to-device differences on one chip (offset, matching). "
             "'process': chip-to-chip shifts of the whole process (Vth, mobility, oxide...).")).pack(anchor="w")
         form = ttk.Frame(f, padding=(0, 10))

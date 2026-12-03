@@ -1,0 +1,90 @@
+<p>Up to now every simulation stood on its own: one testbench, one setup, one run. A real characterisation is often a chain. Some measurements need the result of another one as an input. The classic case is the op-amp's open-loop gain. With no feedback, a gain of 15 000 (84 dB) turns a 2 mV offset into 30 V at the output: the output is pinned to a rail. So the gain can only be measured if the input is first corrected by the op-amp's own offset, which another testbench measures. A <strong>project</strong> runs several testbenches in order, and passes the results of some of them to the others.</p>
+
+<h3>What you need</h3>
+<ul>
+<li>The tutorial library <code>opamp_tut</code>, with its new cells <code>tb_opamp_offset</code> and <code>tb_opamp_ol</code> and the project <code>opamp_char</code>. If your copy is older, run <code>fossedalab example opamp</code> again: it refreshes the reference library (your own libraries are not touched).</li>
+<li>The Simulation Environment (chapters 8 and 9): a project runs the setups you made there.</li>
+</ul>
+
+<h3>1. Two testbenches</h3>
+<p><code>tb_opamp_offset</code> is the op-amp as a unity-gain follower, with no load on its inputs. In a follower OUT = INP + V<sub>OS</sub>, so one operating point gives the input-referred offset:</p>
+<pre class="fl-nocopy"><code>op
+let vos = v(out) - v(inp)
+print vos</code></pre>
+<p><code>tb_opamp_ol</code> has no feedback at all. INP sits at V<sub>CM</sub> with the AC source, and INN at <code>{vcm+vos}</code>, where <code>vos</code> is a design variable (0 by default). With the right <code>vos</code>, INN is exactly where the follower had it, so the op-amp sits at the same operating point, with its output at V<sub>CM</sub> + V<sub>OS</sub>. The testbench measures the output level <code>vout</code> (so we see that it is in the linear range), and the gain, unity-gain frequency and phase margin as in <code>tb_opamp_ac</code>.</p>
+<figure><img src="{{img}}/xschem_tb_ol.png" alt="Open-loop testbench"><figcaption><code>tb_opamp_ol</code>: INN at VCM + vos, INP at VCM plus the AC signal. Nothing closes the loop.</figcaption></figure>
+
+<h3>2. Without the project: the gain is wrong for most chips</h3>
+<p>Run the Monte Carlo of <code>tb_opamp_ol</code> on its own (Simulation Environment, mismatch, 100 runs). With <code>vos</code> = 0 nothing corrects each chip's offset:</p>
+<table>
+<tr><th>tb_opamp_ol alone, 100 runs</th><th>Mean ± σ</th><th>Range</th></tr>
+<tr><td>Output DC level</td><td>0.91 ± 0.86 V</td><td>0.00 … 1.77 V</td></tr>
+<tr><td>DC gain</td><td>{{v:ol_a0_mean}} ± {{v:ol_a0_std}} dB</td><td>0.7 … 75.1 dB</td></tr>
+<tr><td>Yield (all specs)</td><td colspan="2">{{v:ol_yield}} %</td></tr>
+</table>
+<figure><img src="{{img}}/ol_alone_hist_vout.png" alt="Output level without offset correction"><figcaption>Without offset correction: every output is stuck at a rail (0 or 1.8 V), where the gain is meaningless.</figcaption></figure>
+<p>These numbers describe the testbench, not the op-amp. Each chip is measured far from its own operating point; in 20 of the 100 runs the output is so deep in a rail that the measurements fail altogether. With 84 dB of gain not one chip is measured right (with IHP SG13G2's 58 dB, 5 % are).</p>
+
+<h3>3. The project <code>opamp_char</code></h3>
+<p>Menu <em>Projects</em> of the Library Manager lists the projects of your workspace. Open <code>opamp_char</code>:</p>
+<figure><img src="{{img}}/proj_results.png" alt="The Project window"><figcaption>The Project window: the steps, in the order they run, and the results of all of them in one table. Click a row to see its chart; click a column heading to sort.</figcaption></figure>
+<p>It has four <strong>steps</strong>. A step is a testbench, one of its setups and an analysis (nominal, corners or Monte Carlo):</p>
+<table>
+<tr><th>Step</th><th>Testbench</th><th>Analysis</th><th>Inputs</th></tr>
+<tr><td>offset</td><td>tb_opamp_offset</td><td>corners</td><td>-</td></tr>
+<tr><td>gain</td><td>tb_opamp_ol</td><td>corners</td><td><code>vos = offset.vos</code></td></tr>
+<tr><td>offset_mc</td><td>tb_opamp_offset</td><td>Monte Carlo</td><td>-</td></tr>
+<tr><td>gain_mc</td><td>tb_opamp_ol</td><td>Monte Carlo</td><td><code>vos = offset_mc.vos</code></td></tr>
+</table>
+<p>An <strong>input</strong> sets a design variable of the step from an output of an earlier step: <code>offset.vos</code> is output <code>vos</code> of step <code>offset</code>. The steps run in the order their inputs need. <em>Run project</em> runs all four: 230 simulations, from a few seconds to a minute depending on the machine.</p>
+
+<h3>4. How values go from one step to the next</h3>
+<p>Double-click a step to edit it, and its input to see where the value comes from:</p>
+<figure><img src="{{img}}/proj_step_dialog.png" alt="A step"><figcaption>Step <code>gain_mc</code>: testbench, setup, analysis, and its inputs.</figcaption></figure>
+<figure><img src="{{img}}/proj_input_dialog.png" alt="An input"><figcaption>An input: the design variable, the step and output it comes from, and how. The expression is built from the choices, and you can edit it.</figcaption></figure>
+<p>What "how" means depends on the two steps' analyses:</p>
+<table>
+<tr><th>from \ to</th><th>nominal</th><th>corners</th><th>Monte Carlo</th></tr>
+<tr><td>nominal</td><td colspan="3">its value, the same for every run</td></tr>
+<tr><td>corners</td><td>one corner: <code>offset.vos[tt_27C]</code></td><td><strong>corner by corner</strong> (same names)</td><td>one corner</td></tr>
+<tr><td>Monte Carlo</td><td colspan="2"><code>mean(offset_mc.vos)</code>, <code>std(...)</code>, <code>min(...)</code>, <code>max(...)</code></td><td><strong>run by run</strong>: run k gets the value of run k</td></tr>
+</table>
+<p>Corner by corner: the gain at <code>ss_125C</code> is measured with the offset measured at <code>ss_125C</code>. Run by run: run 37 of <code>gain_mc</code> gets the offset of run 37 of <code>offset_mc</code>. This only makes sense if run 37 is the <em>same chip</em> in both testbenches. It is when both draw the same random devices in the same order with the same seed. That holds when the two testbenches contain the same circuit under test and no other random device, and they use the same number of runs, first seed and variation. The project makes <code>gain_mc</code> use those of <code>offset_mc</code>, and it checks the netlists: if two Monte Carlo steps cannot be the same chips, it refuses to run and says so.</p>
+<p>Expressions can also compute: <code>-offset.vos</code>, <code>offset.vos*2</code>, <code>sqrt(...)</code>. Values are in SPICE units (V, A, Hz), as ngspice prints them, not in the units of the results table.</p>
+<figure><img src="{{img}}/proj_inputs.png" alt="Inputs given"><figcaption>Tab <em>Inputs given</em>: the value each run of the selected step received.</figcaption></figure>
+
+<h3>5. Results</h3>
+<table>
+<tr><th>Output</th><th>gain (15 corners)</th><th>gain_mc (100 runs): mean ± σ</th></tr>
+<tr><td>Output DC level</td><td>0.9946 … 0.9998 V</td><td>0.999 ± 0.003 V</td></tr>
+<tr><td>DC gain</td><td>82.11 … 84.72 dB</td><td>{{v:proj_mc_a0_mean}} ± {{v:proj_mc_a0_std}} dB</td></tr>
+<tr><td>Unity-gain frequency</td><td>14.04 … 19.79 MHz</td><td>17.10 ± 0.30 MHz</td></tr>
+<tr><td>Phase margin</td><td>60.83 … 62.12°</td><td>61.11 ± 0.45°</td></tr>
+<tr><td>Yield (all specs)</td><td></td><td>{{v:proj_mc_yield}} %</td></tr>
+</table>
+<p>Every chip is now measured in its linear range. The σ of the output level (2.5 mV) is the σ of the offset: the output sits at V<sub>CM</sub> + V<sub>OS</sub>, chip by chip, as intended. At <code>tt_27C</code> the open-loop testbench gives {{v:proj_a0}} dB, {{v:proj_ugf}} MHz and {{v:proj_pm}}°, the same as <code>tb_opamp_ac</code> (chapter 3), whose 1 GΩ resistor closes the loop for DC only. The two methods agree.</p>
+<div class="fl-note">The offset in this chapter ({{v:proj_vos}} mV at tt_27C) is also the {{v:vos}} mV of <code>tb_opamp_ac</code> in chapter 3, although that testbench feeds INN through a 1 GΩ resistor: in SKY130's models the gate current of these transistors is negligible, so nothing drops across it. (In IHP SG13G2, whose models include gate tunnelling, the same resistor adds 2 mV.)</div>
+
+<h3>6. Running again, and running part of it</h3>
+<ul>
+<li><strong>Only what changed runs again.</strong> Each step remembers its netlists. If the testbench, its setup and its inputs are the same as last time, its results are kept, and the log says <em>unchanged since the last run</em>. Tick <em>also unchanged steps</em> to run everything anyway.</li>
+<li><em>Run this step</em> runs the selected step and the steps it needs.</li>
+<li>A <strong>disabled</strong> step (Edit, untick <em>Enabled</em>) does not run, and the steps after it use its last results.</li>
+<li><em>Simulation Environment...</em> opens the selected step's setup: change specs, corners or Monte Carlo settings there. The project uses them the next time it runs.</li>
+<li>The table is also in <code>sim/projects/opamp_char/results.csv</code>, and every step's runs in <code>sim/projects/opamp_char/&lt;step&gt;/</code>.</li>
+</ul>
+<p>From a terminal:</p>
+<pre><code>fossedalab project                      # list the projects
+fossedalab project show opamp_char      # its steps, problems and last results
+fossedalab project run opamp_char       # run it (only what changed)
+fossedalab project run opamp_char gain  # one step and what it needs
+fossedalab project run opamp_char --force</code></pre>
+
+<div class="fl-note">This is the simple example. Chapter 13 builds the op-amp's whole datasheet: step by step, a project of your own (offset, gain, a new CMRR testbench, Monte Carlo), then the finished twelve-step project with PSRR, noise, input and output ranges and slew rate.</div>
+
+<h3>7. Your own project</h3>
+<p><em>Projects &gt; New project...</em>, then <em>Add step...</em> once per testbench. Add the steps that produce values first: an input can only take values from a step that is already in the project. Projects are saved in <code>projects/&lt;name&gt;.project.json</code> in your workspace, so your teacher sees them. Ideas:</p>
+<ul>
+<li>Slew rate in <code>tb_opamp_tran</code> with steps centred on each corner's offset: an input <code>vlow = 0.7 + offset.vos</code>.</li>
+<li>The two-pole model of the exercise (chapter 11) with its parameters taken from the transistor-level Monte Carlo: inputs <code>A0dB_mean = mean(gain_mc.a0)</code>, <code>A0dB_sd = std(gain_mc.a0)</code>, ... Then the model always follows the latest version of the transistor-level design.</li>
+</ul>

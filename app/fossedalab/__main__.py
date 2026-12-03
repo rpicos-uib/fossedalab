@@ -488,20 +488,25 @@ def cmd_example(ws: Workspace, args) -> int:
 
 
 def cmd_shots(ws: Workspace, args) -> int:
+    from . import pdks
     from .examples import capture
 
     out = Path(args.out).expanduser() if args.out else capture.default_out()
-    rc = capture.run(out, live=args.live)
+    pdk = args.pdk or "ihp-sg13g2"
+    if pdk not in pdks.names():
+        print(f"fossedalab: unknown PDK {pdk} (fossedalab pdks lists them)", file=sys.stderr)
+        return 2
+    rc = capture.run(out, live=args.live, pdk=pdk)
     if rc != 0:
         print(f"fossedalab: the capture failed (code {rc}), log in {out / 'shots.log'}", file=sys.stderr)
         return rc
     print(f"\n{'':46s}{'this machine':>24s}   tutorial")
-    rows = capture.compare(out)
+    rows = capture.compare(out, pdk)
     for label, here, quoted in rows:
-        print(f"{label:46s}{here:>24s}   {quoted}{'' if here == quoted else '   <-- differs'}")
-    differ = sum(1 for _, here, quoted in rows if here != quoted)
-    values = capture.write_values(out)
-    print(f"\n{len(rows)} values, {differ} differ from the tutorial's (content/values/ihp-sg13g2.json)")
+        print(f"{label:46s}{here:>24s}   {quoted}{'' if here == quoted or quoted == '(new)' else '   <-- differs'}")
+    differ = sum(1 for _, here, quoted in rows if here != quoted and quoted != "(new)")
+    values = capture.write_values(out, pdk)
+    print(f"\n{len(rows)} values, {differ} differ from the tutorial's (content/values/{pdk}.json)")
     print(f"screenshots: {out / 'screenshots'}   values: {values}   all numbers: {out / 'work' / 'results.json'}")
     return 0
 
@@ -751,6 +756,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("shots", help="retake the tutorial's screenshots and numbers (about 10 min)")
     s.add_argument("--out", help="folder for it (default ~/fossedalab-shots; never your workspace)")
     s.add_argument("--live", action="store_true", help="on your own display instead of a private one")
+    s.add_argument("--pdk", help="the tutorial of this PDK (default ihp-sg13g2)")
     s.set_defaults(func=cmd_shots)
 
     s = sub.add_parser("copy", help="copy a cell")
