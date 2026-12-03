@@ -50,6 +50,10 @@ for name in ("ihp-sg13g2", "sky130A", "gf180mcuD", "ihp-sg13cmos5l"):
                                                           - float(hand.selftest["vdd"])) < 1e-9)
     check(f"{name}: transistor symbols", det.selftest["nmos"]["symbol"] == hand.selftest["nmos"]["symbol"]
           and det.selftest["pmos"]["symbol"] == hand.selftest["pmos"]["symbol"])
+    check(f"{name}: LVS device renames", det.lvs_devices == hand.lvs_devices)
+    if name == "sky130A":
+        check("sky130A: DRC rule groups switched on",
+              all(f"-rd {g}=true" in " ".join(det.command("drc", gds="g", cell="c", out="o")) for g in ("feol", "beol", "offgrid")))
 try:
     pdkdetect.detect(T)
     check("a folder without libs.tech is refused", False)

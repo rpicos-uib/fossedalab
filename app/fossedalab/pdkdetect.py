@@ -309,6 +309,10 @@ def _klayout(root: Path, f: Found) -> None:
             cmd += " -rd disable_tap_extraction=true"   # taps connect the bulk: not drawn in schematics
         data["lvs"] = cmd
         f.note(f"LVS: the deck {_rel(root, deck)}" + (" (it also has run_lvs.py)" if lvs_runner else ""))
+        renames = _lvs_devices(root, deck)
+        if renames:
+            data["lvs_devices"] = renames
+            f.note("LVS: the deck names " + ", ".join(sorted(renames)) + " otherwise: renamed (lvs_devices)")
     elif lvs_runner:
         data["lvs"] = (f"{{python}} {{root}}/{_rel(root, lvs_runner)} --layout={{gds}} --netlist={{cdl}} "
                        f"--topcell={{cell}} --run_dir={{out}}")
@@ -316,6 +320,28 @@ def _klayout(root: Path, f: Found) -> None:
     else:
         f.note("no LVS deck found")
     f.data["klayout"] = data
+
+
+# Devices a KLayout LVS deck knows by another name than xschem's symbols write (for
+# Netgen): (the deck's name, the symbol, the name xschem writes, the parameters the
+# deck wants). SKY130's MIM capacitors.
+_LVS_RENAMES = [
+    ("sky130_fd_pr__model__cap_mim", "cap_mim_m3_1.sym", "sky130_fd_pr__cap_mim_m3_1", "A={W*L*m} P={2*(W+L)*m}"),
+    ("sky130_fd_pr__model__cap_mim_m4", "cap_mim_m3_2.sym", "sky130_fd_pr__cap_mim_m3_2", "A={W*L*m} P={2*(W+L)*m}"),
+]
+
+
+def _lvs_devices(root: Path, deck: Path) -> dict[str, dict]:
+    try:
+        text = deck.read_text(errors="replace")
+    except OSError:
+        return {}
+    xs = root / "libs.tech" / "xschem"
+    found = {}
+    for deck_name, symbol, written, params in _LVS_RENAMES:
+        if f'"{deck_name}"' in text and written not in text and xs.is_dir() and any(xs.rglob(symbol)):
+            found[written] = {"element": "C", "model": deck_name, "params": params}
+    return found
 
 
 def _magic(root: Path, f: Found) -> None:
