@@ -76,6 +76,10 @@ class Kit:
     # parameter bin from W, the total width, so W=8 nf=4 would be simulated with
     # the bin of an 8 um transistor while each drawn finger is 2 um wide.
     per_finger: bool = False
+    # The exercise's solution (two-pole model), calibrated on the transistor-level
+    # Monte Carlo (chapter 10): fp2 = UGF/tan(90-PM), GBW = UGF*sqrt(1+(UGF/fp2)^2).
+    # Empty: no solution for this PDK.
+    solution: dict = field(default_factory=dict)
 
 
 IHP = Kit("ihp-sg13g2", "IHP SG13G2", "sg13g2_pr/sg13_lv_nmos.sym", "sg13g2_pr/sg13_lv_pmos.sym",
@@ -83,7 +87,10 @@ IHP = Kit("ihp-sg13g2", "IHP SG13G2", "sg13g2_pr/sg13_lv_nmos.sym", "sg13g2_pr/s
           (("name", "C1"), ("model", "cap_cmim"), ("w", "{side}e-6"), ("l", "{side}e-6"), ("m", "1"),
            ("spiceprefix", "X")), 24.0,
           ".lib cornerMOSlv.lib mos_tt\n.lib cornerCAP.lib cap_typ\n",
-          va={"A0dB_mean": "57.6", "GBW_mean": "16.2e6", "VOS_mean": "1.98e-3", "SR": "10.6e6", "IDD": "65.7e-6"})
+          va={"A0dB_mean": "57.6", "GBW_mean": "16.2e6", "VOS_mean": "1.98e-3", "SR": "10.6e6", "IDD": "65.7e-6"},
+          # UGF 16.17 MHz, PM 60.38 deg
+          solution={"A0dB_mean": "57.61", "A0dB_sd": "0.031", "GBW_mean": "18.60e6", "GBW_sd": "0.262e6",
+                    "VOS_mean": "1.98e-3", "VOS_sd": "2.14e-3", "FP2_mean": "28.44e6", "FP2_sd": "0"})
 
 # sky130: the same transistors, a smaller Miller capacitor (20 um instead of 24),
 # at 1.8 V: 82.4 dB, 16.2 MHz, 58.9 deg, 126 uW (tt, 27 C; sized with the same topology),
@@ -97,7 +104,10 @@ SKY130 = Kit("sky130A", "SkyWater SKY130", "sky130_fd_pr/nfet_01v8.sym", "sky130
              vdd=1.8, vcm=1.0, vlow=0.85, vhigh=1.15, pdiss_max=160, idd_max=100, a0_min=75,
              va={"A0dB_mean": "82.4", "GBW_mean": "16.2e6", "VOS_mean": "-0.054e-3", "SR": "10.8e6", "IDD": "60.3e-6"},
              vin_lo_max=0.8, vin_hi_min=1.1, vout_lo_max=0.45, vout_hi_min=1.45, vn1k_max=550,
-             per_finger=True)
+             per_finger=True,
+             # UGF 16.24 +- 0.277 MHz, PM 58.87 deg
+             solution={"A0dB_mean": "82.35", "A0dB_sd": "0.041", "GBW_mean": "18.97e6", "GBW_sd": "0.323e6",
+                       "VOS_mean": "-0.576e-3", "VOS_sd": "2.83e-3", "FP2_mean": "26.89e6", "FP2_sd": "0"})
 
 KITS = {k.pdk: k for k in (IHP, SKY130)}
 KIT = IHP
@@ -436,9 +446,12 @@ def va_source(two_poles: bool = False) -> str:
         return text
     v = KIT.va
     text = text.replace("(IHP SG13G2)", f"({KIT.title})")
-    for name, old, new in (("A0dB", "57.6", v["A0dB_mean"]), ("GBW", "16.2e6", v["GBW_mean"]),
+    sol = KIT.solution
+    gbw = ("18.6e6", sol["GBW_mean"]) if two_poles and sol else ("16.2e6", v["GBW_mean"])
+    for name, old, new in (("A0dB", "57.6", v["A0dB_mean"]), ("GBW", *gbw),
                            ("VOS", "1.98e-3", v["VOS_mean"]), ("SR", "10.6e6", v["SR"]),
-                           ("IDD", "65.7e-6", v["IDD"])):
+                           ("IDD", "65.7e-6", v["IDD"]),
+                           ("FP2", "28.44e6", sol["FP2_mean"] if sol else "28.44e6")):
         # keep the comments in their column: "= 57.6;      //" -> "= 82.4;      //"
         text = re.sub(rf"(parameter real {name}\s*= ){re.escape(old)};( *)//",
                       lambda m: f"{m.group(1)}{new};{' ' * max(1, len(old) + len(m.group(2)) - len(new))}//", text)
@@ -627,16 +640,13 @@ def write_solution(ws: Workspace, lib: str = "opamp_tut") -> Path:
     that simulates it (what the students are asked to build)."""
 
     use(ws.pdk_name)
-    if KIT is not IHP:
-        raise ValueError(f"the exercise's solution is calibrated on the IHP SG13G2 op-amp: none for {KIT.title} yet")
+    if not KIT.solution:
+        raise ValueError(f"the exercise has no solution for {KIT.title} yet")
     library = ws.library(lib)
     va = library.path / "opamp" / "opamp_2pole.va"
     va.write_text(va_source(two_poles=True))
     s = va_setup(lib)
-    # calibrated on the transistor-level Monte Carlo (chapter "Monte Carlo with the model"):
-    # UGF 16.17 MHz, PM 60.38 deg -> fp2 = UGF/tan(90-PM), GBW = UGF*sqrt(1+(UGF/fp2)^2)
-    s.variables.update({"A0dB_mean": "57.61", "A0dB_sd": "0.031", "GBW_mean": "18.60e6", "GBW_sd": "0.262e6",
-                        "VOS_mean": "1.98e-3", "VOS_sd": "2.14e-3", "FP2_mean": "28.44e6", "FP2_sd": "0"})
+    s.variables.update(KIT.solution)
     s.set_binding(views.key(lib, "opamp"), views.Binding(
         f"{views.VERILOGA}:opamp_2pole", {**VA_PARAMS, "FP2": "agauss(FP2_mean, FP2_sd, 1)"}))
     s.save(ws, lib, "tb_opamp_ac", "model_2pole")

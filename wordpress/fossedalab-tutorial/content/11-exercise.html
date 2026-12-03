@@ -24,7 +24,7 @@
 <li>the phase margin is PM = 90° − arctan(UGF / f<sub>p2</sub>);</li>
 <li>at the unity-gain frequency |A| = 1, i.e. GBW = UGF · √(1 + (UGF/f<sub>p2</sub>)²).</li>
 </ul>
-<p><strong>Question 2.</strong> Find the values of FP2 and GBW that give the transistor-level UGF (16.17 MHz) and phase margin (60.38°). Put them in the design variables (<code>FP2_mean</code>, <code>GBW_mean</code>; scale <code>GBW_sd</code> by the same factor as <code>GBW_mean</code>) and check with <em>Run nominal</em> that the model gives 16.2 MHz and 60.4°.</p>
+<p><strong>Question 2.</strong> Find the values of FP2 and GBW that give the transistor-level UGF (16.17 MHz) and phase margin (60.38°). Put them in the design variables (<code>FP2_mean</code>, <code>GBW_mean</code>; scale <code>GBW_sd</code> by the same factor as <code>GBW_mean</code>) and check with <em>Run nominal</em> that the model gives 16.2 MHz and about 59.9° (half a degree below the transistors: the model's output resistance, <code>ROUT</code> = 100&nbsp;Ω, and the 1&nbsp;pF load add a third pole at 1.6&nbsp;GHz, which costs that half degree at the unity-gain frequency and which the two formulas leave out; add it to the phase-margin formula if you want the exact value).</p>
 
 <h3>Task 3: Monte Carlo with the two-pole model</h3>
 <p>Run the Monte Carlo of the setup <code>model_2pole</code> (200 runs, the <code>_sd</code> values of chapter 10, <code>FP2_sd = 0</code>).</p>

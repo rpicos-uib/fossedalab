@@ -67,7 +67,7 @@ python3 -m fossedalab -w \$W mc opamp_tut tb_opamp_ac -n 20 > \$W/m.txt && grep 
 python3 -m fossedalab -w \$W va opamp_tut opamp > \$W/va.txt; grep -q '^VA opamp_tut/opamp: PASS' \$W/va.txt && echo 'PASS Verilog-A compile'
 python3 -m fossedalab -w \$W mc opamp_tut tb_opamp_ac --setup model -n 10 > \$W/v.txt && grep -q '^pm ' \$W/v.txt && echo 'PASS model Monte Carlo'
 " || { echo "FAIL op-amp example"; fail=1; }
-echo "== op-amp example in SKY130: build, DRC, LVS, PEX, corners, Monte Carlo, the exercise's solution refused"
+echo "== op-amp example in SKY130: build, DRC, LVS, PEX, corners, Monte Carlo, the exercise's solution"
 "$RUN" bash -c "
 set -e
 W=$TMP/opamp130; python3 -m fossedalab -w \$W init --pdk sky130A >/dev/null
@@ -79,7 +79,14 @@ python3 -m fossedalab -w \$W pex opamp_tut opamp > \$W/pex.txt; grep -q '^PEX op
 grep -q nfet_01v8 \$W/libs/opamp_tut/opamp/opamp.sch && ! grep -q sg13 \$W/libs/opamp_tut/opamp/opamp.sch && echo 'PASS sky130 devices only'
 python3 -m fossedalab -w \$W corners opamp_tut tb_opamp_ac > \$W/c.txt && grep -q '^pm ' \$W/c.txt && echo 'PASS sky130 corners (15)'
 python3 -m fossedalab -w \$W mc opamp_tut tb_opamp_ac -n 10 > \$W/m.txt && grep -q '^vos ' \$W/m.txt && echo 'PASS sky130 Monte Carlo (10 runs)'
-! python3 -m fossedalab -w \$W example opamp --solution >/dev/null 2>&1 && echo 'PASS sky130: no solution yet, refused'
+python3 -m fossedalab -w \$W example opamp --solution >/dev/null
+python3 -m fossedalab -w \$W sim opamp_tut tb_opamp_ac --setup model_2pole > \$W/s2.txt 2>&1
+python3 - \$W/s2.txt <<'PY' && echo 'PASS sky130: the solution, a two-pole model (PM near 59, not 89)'
+import re, sys
+t = open(sys.argv[1]).read()
+pm = float(re.search(r'^pm = (\S+)', t, re.M).group(1))
+assert 56.5 < pm < 60.5, pm      # one random draw (200 runs: 57.3 ... 59.3); one pole would be 89
+PY
 " || { echo "FAIL op-amp example in SKY130"; fail=1; }
 echo "== projects (chaining, same chips, re-runs, window) and the calculator"
 "$RUN" bash -c "

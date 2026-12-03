@@ -352,6 +352,12 @@ fossedalab selftest --pdk sky130A
        `C… sky130_fd_pr__model__cap_mim A=… P=…`, not as xschem's (Netgen's)
        `XC… sky130_fd_pr__cap_mim_m3_1 W=… L=…`: `[klayout.lvs_devices]` in the PDK
        description rewrites those lines of the LVS netlist (`flows.lvs_rewrite`).
+   * Done (7.5): the exercise's solution for SKY130 (`Kit.solution`, fitted like IHP's
+     from the transistor-level Monte Carlo: FP2 26.89 MHz, GBW 18.97 MHz), and its
+     chapter: the SKY130 tutorial has no IHP chapter left. Checking it showed that the
+     calibrated model gives half a degree less phase margin than the transistors, in
+     both PDKs: the model's ROUT (100 ohm) and the 1 pF load add a pole at 1.6 GHz that
+     the exercise's formulas leave out. Question 2 now says so.
    * The SKY130 run of `fossedalab shots --pdk sky130A` takes about 3.5 hours (its
      models simulate much more slowly than IHP's), and that run is the
      strictest test of steps 4–5 on a real design.
