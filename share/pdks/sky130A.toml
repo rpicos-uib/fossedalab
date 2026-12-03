@@ -46,10 +46,19 @@ montecarlo = { mismatch = "{section}_mm", process = "mc" }
 
 [klayout]
 tech = "sky130A"
-drc  = "klayout -b -r {root}/libs.tech/klayout/drc/sky130A_mr.drc -rd input={gds} -rd top_cell={cell} -rd report={out}/{cell}_drc.lyrdb"
+# The deck checks nothing unless asked: feol (devices, wells, poly, li1), beol
+# (contacts, metals, vias), offgrid (manufacturing grid and angles).
+drc  = "klayout -b -r {root}/libs.tech/klayout/drc/sky130A_mr.drc -rd input={gds} -rd top_cell={cell} -rd report={out}/{cell}_drc.lyrdb -rd feol=true -rd beol=true -rd offgrid=true"
 # The deck itself: run_lvs.py of this open_pdks looks for it in the wrong folder.
 # xschem's netlist calls devices as subcircuits (X...) with sizes in um: convert_subckts, scale.
 lvs  = "klayout -b -r {root}/libs.tech/klayout/lvs/sky130.lvs -rd input={gds} -rd schematic={cdl} -rd top_cell={cell} -rd report={out}/{cell}.lvsdb -rd target_netlist={out}/{cell}_extracted.cir -rd thr=4 -rd run_mode=deep -rd spice_net_names=true -rd spice_comments=false -rd scale=true -rd verbose=false -rd schematic_simplify=false -rd net_only=false -rd top_lvl_pins=false -rd combine=false -rd purge=false -rd purge_nets=false -rd convert_subckts=true"
+
+# xschem writes the LVS netlist for Netgen; KLayout's SKY130 rules know the
+# MIM capacitors by other names, with their area and perimeter: FOSSEDAlab
+# rewrites those lines of the netlist before LVS (flows.lvs_rewrite).
+[klayout.lvs_devices]
+sky130_fd_pr__cap_mim_m3_1 = { element = "C", model = "sky130_fd_pr__model__cap_mim", params = "A={W*L*m} P={2*(W+L)*m}" }
+sky130_fd_pr__cap_mim_m3_2 = { element = "C", model = "sky130_fd_pr__model__cap_mim_m4", params = "A={W*L*m} P={2*(W+L)*m}" }
 
 [magic]
 rc = "libs.tech/magic/sky130A.magicrc"

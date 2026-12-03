@@ -47,14 +47,14 @@ let tsettle = tset_r - 1u</code></pre>
 <figure><img src="{{img}}/xschem_tb_tran.png" alt="Transient testbench"><figcaption>tb_opamp_tran: the follower's output tracks the input steps, limited by the slew rate.</figcaption></figure>
 
 <h3>3. The results</h3>
-<p>At 1.8&nbsp;V the same circuit has much more gain than in IHP SG13G2 (about 84&nbsp;dB against 58&nbsp;dB): SKY130's 1&nbsp;µm transistors have a higher output resistance. The specifications for SKY130 ask for it (≥ 75&nbsp;dB), and allow more power (1.5 times the supply, about the same current).</p>
+<p>At 1.8&nbsp;V the same circuit has much more gain than in IHP SG13G2 (about 82&nbsp;dB against 58&nbsp;dB): SKY130's 1&nbsp;µm transistors have a higher output resistance. The specifications for SKY130 ask for it (≥ 75&nbsp;dB), and allow more power (1.5 times the supply, about the same current).</p>
 <table>
 <tr><th>Specification</th><th>Target</th><th>Simulated (typical, 27 °C)</th></tr>
 <tr><td>DC gain</td><td>≥ 75 dB</td><td>{{v:a0}} dB</td></tr>
 <tr><td>Unity-gain frequency</td><td>≥ 15 MHz</td><td>{{v:ugf}} MHz</td></tr>
 <tr><td>Phase margin</td><td>≥ 55°</td><td>{{v:pm}}°</td></tr>
 <tr><td>Slew rate, rising / falling</td><td>≥ 10 V/µs</td><td>{{v:srp}} / {{v:srn}} V/µs</td></tr>
-<tr><td>Settling to 1 mV</td><td></td><td>54 ns</td></tr>
+<tr><td>Settling to 1 mV</td><td></td><td>56 ns</td></tr>
 <tr><td>Output offset (follower)</td><td>±5 mV</td><td>{{v:vos}} mV</td></tr>
 <tr><td>Power</td><td>≤ 160 µW</td><td>{{v:pdiss}} µW</td></tr>
 </table>

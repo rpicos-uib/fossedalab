@@ -123,6 +123,61 @@ def netlist(ws: Workspace, lib: str, cell: str, out_dir: Path | None = None,
     return produced
 
 
+_EXPR_RE = re.compile(r"\{([^{}]*)\}")
+
+
+def lvs_rewrite(text: str, devices: dict[str, dict]) -> str:
+    """Rewrite the lines of an LVS netlist whose model the PDK's LVS rules know
+    by another name (``[klayout.lvs_devices]`` of its description). For each
+    schematic model: ``element`` (the SPICE letter the rules want, e.g. C),
+    ``model`` (their name) and ``params``, written with {expressions} of the
+    line's parameters, e.g. ``A={W*L*m} P={2*(W+L)*m}`` (m is 1 if absent).
+
+      XC1 a b sky130_fd_pr__cap_mim_m3_1 W=20 L=20 m=1
+      -> C1 a b sky130_fd_pr__model__cap_mim A=400 P=80
+    """
+
+    from .analyses import number
+
+    wanted = {k.lower(): v for k, v in devices.items()}
+    if not wanted:
+        return text
+    out = []
+    for line in text.splitlines():
+        tok = line.split()
+        hit = next((i for i, t in enumerate(tok) if i > 0 and t.lower() in wanted), None)
+        if hit is None or line.startswith(("*", ".")):
+            out.append(line)
+            continue
+        spec = wanted[tok[hit].lower()]
+        values = {"m": 1.0}
+        for t in tok[hit + 1:]:
+            k, _, v = t.partition("=")
+            try:
+                values[k] = number(v)
+            except ValueError:
+                pass
+
+        def calc(m: re.Match) -> str:
+            expr = m.group(1)
+            if not re.fullmatch(r"[A-Za-z0-9_.+\-*/() ]*", expr):
+                raise FlowError(f"lvs_devices: '{expr}' is not an arithmetic expression")
+            try:
+                return f"{eval(expr, {'__builtins__': {}}, dict(values)):.6g}"
+            except Exception as e:                       # a parameter the line does not have
+                raise FlowError(f"lvs_devices: cannot compute {expr} for '{line.strip()}': {e}") from e
+
+        name = tok[0]
+        el = spec.get("element", name[0]).upper()
+        if name[0] in "xX" and len(name) > 1:
+            name = name[1:]
+        if name[0].upper() != el:
+            name = el + name
+        params = _EXPR_RE.sub(calc, spec.get("params", ""))
+        out.append(" ".join([name, *tok[1:hit], spec.get("model", tok[hit]), params]).rstrip())
+    return "\n".join(out) + ("\n" if text.endswith("\n") else "")
+
+
 def erc_messages(log: Path) -> list[str]:
     """xschem's connectivity warnings from a netlist log."""
 
@@ -318,6 +373,12 @@ def lvs(ws: Workspace, lib: str, cell: str, echo: Echo | None = None,
         return res.save()
     cdl = d / f"{cell}.cdl"
     net.rename(cdl)
+    if ws.pdk.lvs_devices:
+        try:
+            cdl.write_text(lvs_rewrite(cdl.read_text(), ws.pdk.lvs_devices))
+        except FlowError as e:
+            res.summary = str(e)
+            return res.save()
     res.inputs = {"layout": str(gds), "schematic_netlist": str(cdl)}
     argv = ws.pdk.command("lvs", gds=gds, cdl=cdl, cell=cell, out=d) + list(extra or [])
     code = run(argv, d, log, echo, timeout=3600)

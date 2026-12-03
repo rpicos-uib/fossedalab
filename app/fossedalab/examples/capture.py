@@ -10,7 +10,7 @@ and compares the numbers with the values the tutorial's chapters quote.
 By default everything happens on a private virtual display, so you can keep
 working. With ``live`` the windows open on your own display (e.g. your X2Go
 session) and the pictures show your desktop: do not touch the mouse or the
-keyboard until it ends (about 10 minutes).
+keyboard until it ends (about 10 minutes; for SKY130 about 3.5 hours).
 
 With a PDK other than IHP SG13G2, the example is that PDK's op-amp, and the
 numbers are compared with that PDK's tutorial values.

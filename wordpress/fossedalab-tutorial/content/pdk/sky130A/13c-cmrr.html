@@ -15,7 +15,7 @@
 * the op-amp's offset, from step offset
 .param vos=0
 * the differential gain in dB at 10 Hz, from step gain
-.param a0=83.7
+.param a0=82.4
 .csparam a0_db={a0}
 .param temp=27
 .control
@@ -60,6 +60,6 @@ write tb_cmrr.raw
 </div>
 
 <div class="fl-step"><h4>5. Run</h4>
-<p><em>Run project</em>: <code>offset</code> and <code>gain</code> are kept, <code>cmrr</code> runs. CMRR from {{v:full_cmrr_min}} to {{v:full_cmrr_max}} dB over the corners: above the 60 dB specification everywhere, but spread over 27 dB. The common-mode gain is the small difference of two nearly equal paths, so it changes a lot from corner to corner, while the differential gain hardly moves.</p>
+<p><em>Run project</em>: <code>offset</code> and <code>gain</code> are kept, <code>cmrr</code> runs. CMRR from {{v:full_cmrr_min}} to {{v:full_cmrr_max}} dB over the corners: above the 60 dB specification everywhere, but spread over 33 dB. The common-mode gain is the small difference of two nearly equal paths, so it changes a lot from corner to corner, while the differential gain hardly moves.</p>
 <figure><img src="{{img}}/proj_my_cmrr_results.png" alt="Three steps"><figcaption>Three steps. The table's rows for <code>cmrr</code>: the common-mode gain is {{v:full_acm}} dB at tt, 27 °C, {{v:full_cmrr}} dB below the differential gain.</figcaption></figure>
 </div>

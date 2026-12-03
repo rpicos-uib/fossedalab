@@ -7,9 +7,9 @@
     electrical INP, INN, OUT, IBIAS, VDD, VSS;
     electrical n1;                      // internal node: the dominant pole
 
-    parameter real A0dB    = 83.7;      // DC gain (dB)
-    parameter real GBW     = 17.1e6;    // gain-bandwidth product (Hz)
-    parameter real VOS     = -0.19e-3;  // input-referred offset (V)
+    parameter real A0dB    = 82.4;      // DC gain (dB)
+    parameter real GBW     = 16.2e6;    // gain-bandwidth product (Hz)
+    parameter real VOS     = -0.054e-3; // input-referred offset (V)
     parameter real SR      = 10.8e6;    // slew rate (V/s)
     ...
     analog begin
@@ -51,10 +51,10 @@ endmodule</code></pre>
 <h3>4. Model versus transistors</h3>
 <table>
 <tr><th></th><th>Transistors (setup default)</th><th>Verilog-A (setup <code>model</code>)</th></tr>
-<tr><td>DC gain</td><td>{{v:a0}} dB</td><td>83.70 dB</td></tr>
-<tr><td>Unity-gain frequency</td><td>{{v:ugf}} MHz</td><td>17.10 MHz</td></tr>
-<tr><td>Output offset</td><td>{{v:vos}} mV</td><td>−0.20 mV</td></tr>
+<tr><td>DC gain</td><td>{{v:a0}} dB</td><td>82.40 dB</td></tr>
+<tr><td>Unity-gain frequency</td><td>{{v:ugf}} MHz</td><td>16.20 MHz</td></tr>
+<tr><td>Output offset</td><td>{{v:vos}} mV</td><td>−0.06 mV</td></tr>
 <tr><td>Phase margin</td><td>{{v:pm}}°</td><td><strong>89.4°</strong></td></tr>
 </table>
 <p>Gain, bandwidth and offset agree. The phase margin does not: a one-pole model always has 90°. The real op-amp has a second pole at its output (from M6's transconductance and the load) and the Miller zero. Keep this in mind: it is the subject of the exercise in chapter 11.</p>
-<div class="fl-note">The testbench measures the follower's output error, <code>v(out) − v(inp)</code>. For the model this is VOS minus the gain error of a finite-gain follower, (V<sub>CM</sub> − V<sub>DD</sub>/2)/A0 = (1.0 − 0.9)/15 300 = 0.007 mV. With SKY130's 84 dB of gain that is negligible, so VOS is simply the measured offset, −0.19 mV. (In IHP SG13G2, with 58 dB, the correction is 0.26 mV.)</div>
+<div class="fl-note">The testbench measures the follower's output error, <code>v(out) − v(inp)</code>. For the model this is VOS minus the gain error of a finite-gain follower, (V<sub>CM</sub> − V<sub>DD</sub>/2)/A0 = (1.0 − 0.9)/13 200 = 0.008 mV. With SKY130's 82 dB of gain that is negligible, so VOS is simply the measured offset, −0.05 mV. (In IHP SG13G2, with 58 dB, the correction is 0.26 mV.)</div>

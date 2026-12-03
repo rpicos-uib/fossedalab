@@ -17,22 +17,22 @@
 <figure><img src="{{img}}/ade_mc_results.png" alt="Monte Carlo results"><figcaption>Monte Carlo results: statistics of every output, the fraction of runs that meet each specification, and the overall yield. Click an output for its histogram.</figcaption></figure>
 <table>
 <tr><th>Output (200 runs, mismatch)</th><th>Mean</th><th>σ</th><th>Min … Max</th></tr>
-<tr><td>Output offset</td><td>{{v:mc_vos_mean}} mV</td><td>{{v:mc_vos_std}} mV</td><td>−8.89 … 6.98 mV</td></tr>
-<tr><td>DC gain</td><td>83.68 dB</td><td>0.036 dB</td><td>83.57 … 83.79 dB</td></tr>
-<tr><td>Unity-gain frequency</td><td>17.10 MHz</td><td>0.284 MHz</td><td>16.30 … 17.72 MHz</td></tr>
-<tr><td>Phase margin</td><td>61.11°</td><td>0.47°</td><td>59.62 … 62.65°</td></tr>
-<tr><td>Power</td><td>147.0 µW</td><td>1.5 µW</td><td></td></tr>
+<tr><td>Output offset</td><td>{{v:mc_vos_mean}} mV</td><td>{{v:mc_vos_std}} mV</td><td>−9.52 … 7.92 mV</td></tr>
+<tr><td>DC gain</td><td>82.35 dB</td><td>0.041 dB</td><td>82.23 … 82.49 dB</td></tr>
+<tr><td>Unity-gain frequency</td><td>16.24 MHz</td><td>0.277 MHz</td><td>15.50 … 16.85 MHz</td></tr>
+<tr><td>Phase margin</td><td>58.87°</td><td>0.49°</td><td>57.33 … 60.45°</td></tr>
+<tr><td>Power</td><td>126.5 µW</td><td>1.4 µW</td><td></td></tr>
 </table>
 <figure><img src="{{img}}/mc_hist_vos.png" alt="Offset histogram"><figcaption>Output offset: mean {{v:mc_vos_mean}} mV, σ {{v:mc_vos_std}} mV (mismatch). The dashed lines are the ±5 mV specification.</figcaption></figure>
-<p>Mismatch hardly changes gain, bandwidth or phase margin: they depend on the sum of many devices, and the variations average out. It dominates the offset: σ = {{v:mc_vos_std}} mV, and 6 % of the circuits are outside ±5 mV: <strong>yield {{v:mc_yield}} %</strong>. It comes from the threshold differences of the two twins that set it, the input pair M1/M2 and the current mirror M3/M4, each σ ∝ 1/√(W·L). To halve the offset, make the input pair and the mirror four times bigger in area (at the cost of capacitance, hence bandwidth).</p>
+<p>Mismatch hardly changes gain, bandwidth or phase margin: they depend on the sum of many devices, and the variations average out. It dominates the offset: σ = {{v:mc_vos_std}} mV, and 8 % of the circuits are outside ±5 mV: <strong>yield {{v:mc_yield}} %</strong>. It comes from the threshold differences of the two twins that set it, the input pair M1/M2 and the current mirror M3/M4, each σ ∝ 1/√(W·L). To halve the offset, make the input pair and the mirror four times bigger in area (at the cost of capacitance, hence bandwidth).</p>
 <figure><img src="{{img}}/mc_waves.png" alt="Monte Carlo family of curves"><figcaption>The family of open-loop gain curves of the 200 runs (<em>Waveforms: all runs</em>).</figcaption></figure>
 <p>Now try <em>Analysis variation = process</em> (200 runs): every transistor of a chip shifts together, the way the corners assume, but drawn statistically:</p>
 <table>
 <tr><th>Output (200 runs)</th><th>σ, mismatch</th><th>σ, process</th></tr>
-<tr><td>DC gain</td><td>0.036 dB</td><td>0.035 dB</td></tr>
-<tr><td>Unity-gain frequency</td><td>0.28 MHz</td><td>0.15 MHz</td></tr>
-<tr><td>Phase margin</td><td>0.47°</td><td>0.20°</td></tr>
-<tr><td>Output offset</td><td>2.63 mV (mean −0.69)</td><td>0.59 mV (mean −0.23, up to 1.5 mV)</td></tr>
+<tr><td>DC gain</td><td>0.041 dB</td><td>0.025 dB</td></tr>
+<tr><td>Unity-gain frequency</td><td>0.28 MHz</td><td>0.10 MHz</td></tr>
+<tr><td>Phase margin</td><td>0.49°</td><td>0.20°</td></tr>
+<tr><td>Output offset</td><td>2.83 mV (mean −0.58)</td><td>0.54 mV (mean −0.09, up to 1.7 mV)</td></tr>
 </table>
-<p>In SKY130 the process variation of this op-amp is small: gain, bandwidth and phase margin spread no more than with mismatch, and less for the bandwidth, as the corners of chapter 8 already showed (ss and ff 2 % apart). The offset still spreads a little (σ 0.59 mV), through the systematic offset, which depends on how the NMOS compare with the PMOS. Yield: 100 %. (In IHP SG13G2 it is the other way round: process spreads gain, bandwidth and phase margin 2 to 8 times more than mismatch.)</p>
+<p>In SKY130 the process variation of this op-amp is small: gain, bandwidth and phase margin spread less than with mismatch, as the corners of chapter 8 already showed (ss and ff 2 % apart). The offset still spreads a little (σ 0.54 mV), through the systematic offset, which depends on how the NMOS compare with the PMOS. Yield: 100 %. (In IHP SG13G2 it is the other way round: process spreads gain, bandwidth and phase margin 2 to 8 times more than mismatch.)</p>
 <p>From the command line: <code>fossedalab mc opamp_tut tb_opamp_ac -n 200 --variation mismatch --seed 1</code>. Every run's netlist and log stay in <code>~/fossedalab/sim/opamp_tut/tb_opamp_ac/montecarlo/</code>, with <code>results.csv</code> (one row per run) and the histograms.</p>

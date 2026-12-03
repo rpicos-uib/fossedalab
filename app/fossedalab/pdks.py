@@ -94,6 +94,12 @@ class Pdk:
     def path(self, *parts: str) -> Path:
         return self.root.joinpath(*parts)
 
+    @property
+    def lvs_devices(self) -> dict[str, dict]:
+        """Devices the LVS rules know by another name: {schematic model: {"element",
+        "model", "params"}} (see flows.lvs_rewrite)."""
+        return dict(self._get("klayout", "lvs_devices", {}) or {})
+
     def _get(self, section: str, key: str, default=None):
         return self.data.get(section, {}).get(key, default)
 

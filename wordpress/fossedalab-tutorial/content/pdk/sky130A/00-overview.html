@@ -1,5 +1,5 @@
 <p>This tutorial takes one circuit, a two-stage CMOS operational amplifier (the classic design of Allen &amp; Holberg, <em>CMOS Analog Circuit Design</em>), through the complete analog design flow: schematic, simulation, a behavioural model, layout, verification and post-layout simulation, then process corners and Monte Carlo. Everything is done with free and open-source software and a real, public 130&nbsp;nm process: <strong>SkyWater SKY130</strong>.</p>
-<div class="fl-note">This is the SKY130 version of the tutorial: its schematics, simulations, corners, Monte Carlo and characterisation are SKY130's. FOSSEDAlab has no layout generator for SKY130's op-amp yet, so the layout chapters (5 to 7) and the exercise (11) are shown with IHP SG13G2, and say so.</div>
+<div class="fl-note">This is the SKY130 version of the tutorial: its schematics, simulations, corners, Monte Carlo and characterisation are SKY130's. Its layout, verification and post-layout chapters too (5 to 7). Only the exercise (11) is shown with IHP SG13G2, and says so.</div>
 <div class="fl-note">FOSSEDAlab was called <em>FOSSLab</em> until December 2026, and the videos still use that name: it is the same program. A workspace <code>~/fosslab</code> made before keeps working as it is.</div>
 
 <h3>Libraries, cells and views</h3>
@@ -24,7 +24,7 @@
 <tr><td>Corners and Monte Carlo</td><td>FOSSEDAlab Simulation Environment (ngspice)</td></tr>
 <tr><td>Waveforms</td><td>xschem graphs, gaw</td></tr>
 <tr><td>Behavioural model</td><td>Verilog-A compiled by OpenVAF, run by ngspice</td></tr>
-<tr><td>Layout</td><td>KLayout (with IHP SG13G2's PCells in chapter 5)</td></tr>
+<tr><td>Layout</td><td>KLayout with SKY130's PCells</td></tr>
 <tr><td>DRC, LVS</td><td>KLayout with the PDK's rule decks</td></tr>
 <tr><td>Parasitic extraction</td><td>Magic</td></tr>
 <tr><td>Process</td><td>SkyWater SKY130 130&nbsp;nm, open PDK</td></tr>

@@ -71,6 +71,11 @@ class Kit:
     vout_hi_min: float = 0.9
     vn1k_max: float = 500          # nV/rtHz at 1 kHz
     layout: bool = True            # a layout generator exists
+    # Write a transistor of n fingers as n parallel single-finger transistors
+    # (W = finger width, mult = n). For SKY130: its ngspice models choose their
+    # parameter bin from W, the total width, so W=8 nf=4 would be simulated with
+    # the bin of an 8 um transistor while each drawn finger is 2 um wide.
+    per_finger: bool = False
 
 
 IHP = Kit("ihp-sg13g2", "IHP SG13G2", "sg13g2_pr/sg13_lv_nmos.sym", "sg13g2_pr/sg13_lv_pmos.sym",
@@ -81,7 +86,8 @@ IHP = Kit("ihp-sg13g2", "IHP SG13G2", "sg13g2_pr/sg13_lv_nmos.sym", "sg13g2_pr/s
           va={"A0dB_mean": "57.6", "GBW_mean": "16.2e6", "VOS_mean": "1.98e-3", "SR": "10.6e6", "IDD": "65.7e-6"})
 
 # sky130: the same transistors, a smaller Miller capacitor (20 um instead of 24),
-# at 1.8 V: 83.7 dB, 17.1 MHz, 61.1 deg, 147 uW (tt, 27 C; sized with the same topology).
+# at 1.8 V: 82.4 dB, 16.2 MHz, 58.9 deg, 126 uW (tt, 27 C; sized with the same topology),
+# each transistor written as its fingers in parallel (per_finger).
 # Its range and swing are narrower than IHP's: limits that every corner meets, as in IHP.
 SKY130 = Kit("sky130A", "SkyWater SKY130", "sky130_fd_pr/nfet_01v8.sym", "sky130_fd_pr/pfet_01v8.sym",
              "nfet_01v8", "pfet_01v8", ("W", "L", "nf", "mult"), "", "sky130_fd_pr/cap_mim_m3_1.sym",
@@ -89,9 +95,9 @@ SKY130 = Kit("sky130A", "SkyWater SKY130", "sky130_fd_pr/nfet_01v8.sym", "sky130
               ("spiceprefix", "X")), 20.0,
              ".lib $::SKYWATER_MODELS/sky130.lib.spice tt\n",
              vdd=1.8, vcm=1.0, vlow=0.85, vhigh=1.15, pdiss_max=160, idd_max=100, a0_min=75,
-             va={"A0dB_mean": "83.7", "GBW_mean": "17.1e6", "VOS_mean": "-0.19e-3", "SR": "10.8e6", "IDD": "71.7e-6"},
+             va={"A0dB_mean": "82.4", "GBW_mean": "16.2e6", "VOS_mean": "-0.054e-3", "SR": "10.8e6", "IDD": "60.3e-6"},
              vin_lo_max=0.8, vin_hi_min=1.1, vout_lo_max=0.45, vout_hi_min=1.45, vn1k_max=550,
-             layout=False)
+             per_finger=True)
 
 KITS = {k.pdk: k for k in (IHP, SKY130)}
 KIT = IHP
@@ -193,8 +199,9 @@ def opamp_schematic(paths) -> str:
     def mos(name: str, x: int, y: int, d: str, g: str, s: str) -> None:
         t, w, l, ng = MOS[name]
         model = k.nmodel if t == "n" else k.pmodel
+        w, ng, m = (_g(w / ng), 1, ng) if k.per_finger else (w, ng, 1)
         b.device(k.nmos if t == "n" else k.pmos, x, y,
-                 {"name": name, kl: f"{l}{k.um}", kw: f"{w}{k.um}", kf: str(ng), km: "1",
+                 {"name": name, kl: f"{l}{k.um}", kw: f"{w}{k.um}", kf: str(ng), km: str(m),
                   "model": model, "spiceprefix": "X"},
                  {"D": d, "G": g, "S": s, "B": "VDD" if t == "p" else "VSS"})
 
@@ -432,7 +439,9 @@ def va_source(two_poles: bool = False) -> str:
     for name, old, new in (("A0dB", "57.6", v["A0dB_mean"]), ("GBW", "16.2e6", v["GBW_mean"]),
                            ("VOS", "1.98e-3", v["VOS_mean"]), ("SR", "10.6e6", v["SR"]),
                            ("IDD", "65.7e-6", v["IDD"])):
-        text = re.sub(rf"(parameter real {name}\s*= ){re.escape(old)};", lambda m: f"{m.group(1)}{new};", text)
+        # keep the comments in their column: "= 57.6;      //" -> "= 82.4;      //"
+        text = re.sub(rf"(parameter real {name}\s*= ){re.escape(old)};( *)//",
+                      lambda m: f"{m.group(1)}{new};{' ' * max(1, len(old) + len(m.group(2)) - len(new))}//", text)
     return text
 
 
@@ -590,9 +599,13 @@ def build(ws: Workspace, lib: str = "opamp_tut", with_layout: bool = True) -> li
     if with_layout and not KIT.layout:
         done.append(f"no layout: the example has no layout generator for {KIT.title} yet")
     elif with_layout:
-        from . import opamp_layout
+        if KIT is IHP:
+            from . import opamp_layout as gen
+        else:
+            from . import opamp_layout_sky130 as gen
+        pdks.use(ws)                     # KLayout with this PDK's technology and PCells
         gds = library.path / "opamp" / "opamp.gds"
-        opamp_layout.build(gds)
+        gen.build(gds)
         done.append("opamp layout")
     return done
 

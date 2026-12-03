@@ -68,7 +68,7 @@ def _setup():
     _add(menu, "reveal", "Show cell in Library Manager", ["reveal"])
     _add(menu, "hier", "Hierarchy browser (from the schematic)", ["hier", "--gui"])
     menu.insert_separator("fossedalab_menu.end", "sep1")
-    _add(menu, "drc", "Run DRC (IHP rules)", ["drc", "--show"], need_saved=True)
+    _add(menu, "drc", "Run DRC (the PDK's rules)", ["drc", "--show"], need_saved=True)
     _add(menu, "lvs", "Run LVS (layout vs schematic)", ["lvs", "--show"], need_saved=True)
     _add(menu, "pex", "Extract parasitics (PEX)", ["pex", "--show"], need_saved=True)
 

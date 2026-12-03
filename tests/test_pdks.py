@@ -87,5 +87,23 @@ check("gf180: no line added for MIM", "mimcap" not in net)
 check("gf180: no Monte Carlo", simenv.variations() == [])
 pdks.activate(ihp)
 
+# LVS: devices the KLayout rules know by another name (sky130's MIM capacitors).
+from fossedalab import flows  # noqa: E402
+sky = pdks.get("sky130A")
+cdl = ("* c\n.subckt opamp a b\nXM1 a b a a sky130_fd_pr__nfet_01v8 L=1 W=8 nf=4 m=1\n"
+       "XC1 out1 OUT sky130_fd_pr__cap_mim_m3_1 W=20.0 L=20.0 m=1\nXC2 a b sky130_fd_pr__cap_mim_m3_1 W=2 L=3 m=2\n.ends\n")
+out = flows.lvs_rewrite(cdl, sky.lvs_devices)
+check("lvs_devices: the MIM capacitor as KLayout's SKY130 rules want it",
+      "C1 out1 OUT sky130_fd_pr__model__cap_mim A=400 P=80\n" in out)
+check("lvs_devices: m multiplies area and perimeter", "C2 a b sky130_fd_pr__model__cap_mim A=12 P=20\n" in out)
+check("lvs_devices: other lines unchanged", "XM1 a b a a sky130_fd_pr__nfet_01v8 L=1 W=8 nf=4 m=1\n" in out
+      and out.startswith("* c\n.subckt opamp a b\n") and out.endswith(".ends\n"))
+check("lvs_devices: none for IHP", ihp.lvs_devices == {} and flows.lvs_rewrite(cdl, {}) == cdl)
+try:
+    flows.lvs_rewrite("XC1 a b capx W=1\n", {"capx": {"element": "C", "params": "A={W*L}"}})
+    check("lvs_devices: a missing parameter is an error", False)
+except flows.FlowError as e:
+    check("lvs_devices: a missing parameter is an error", "L" in str(e))
+
 print(f"{'FAILED' if fails else 'ALL PASS'}: {len(fails)} failures")
 sys.exit(1 if fails else 0)

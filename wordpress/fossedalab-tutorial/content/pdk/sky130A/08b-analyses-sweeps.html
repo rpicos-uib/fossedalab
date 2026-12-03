@@ -61,9 +61,9 @@ write tb_opamp_ac.raw
 <figure><img src="{{img}}/sweep_results.png" alt="Sweep results"><figcaption>The unity-gain frequency against the bias current, at three temperatures. The dashed line is the specification (≥ 15 MHz); crosses mark the runs that fail it.</figcaption></figure>
 <p>What it says:</p>
 <ul>
-<li>The unity-gain frequency grows with the bias current, a little less than in proportion (more current: more transconductance in the input pair, but it grows more slowly than the current): 7.92 MHz at 4 µA, 17.09 MHz at 10 µA, 19.67 MHz at 12 µA, at 27 °C.</li>
-<li>Temperature costs a lot: at 10 µA it falls from 19.61 MHz at −40 °C to 14.18 MHz at 125 °C (the mobility drops). To meet 15 MHz at 27 °C the op-amp needs about 8.5 µA; at 125 °C about 11 µA (12 µA gives 16.37 MHz). So the hot corners of chapter 8 are fixed by a bias current 10 % higher, for 10 % more power.</li>
-<li>Every other output comes for free: the phase margin improves at low current (65.2° at 4 µA, 125 °C), the gain falls slightly with current, and the power grows with it.</li>
+<li>The unity-gain frequency grows with the bias current, a little less than in proportion (more current: more transconductance in the input pair, but it grows more slowly than the current): 7.57 MHz at 4 µA, 16.24 MHz at 10 µA, 18.68 MHz at 12 µA, at 27 °C.</li>
+<li>Temperature costs a lot: at 10 µA it falls from 18.56 MHz at −40 °C to 13.79 MHz at 125 °C (the mobility drops). To meet 15 MHz at 27 °C the op-amp needs about 9 µA; at 125 °C about 11.2 µA (12 µA gives 15.87 MHz). So the hot corners of chapter 8 are fixed by a bias current about 12 % higher, for about 12 % more power.</li>
+<li>Every other output comes for free: the phase margin improves at low current (62.0° at 4 µA, 125 °C, against 59.3° at 10 µA), the gain falls slightly with current, and the power grows with it.</li>
 </ul>
 <p>The numbers are in <code>results.csv</code> (<em>Open results.csv</em>), one row per run, with the swept values as columns, ready for a spreadsheet.</p>
 

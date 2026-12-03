@@ -1,0 +1,15 @@
+<p>Two checks before any layout goes to the factory: <strong>DRC</strong> (is it manufacturable?) and <strong>LVS</strong> (is it the same circuit as the schematic?).</p>
+
+<h3>1. DRC</h3>
+<p>Save the layout, then in KLayout <em>FOSSEDAlab &gt; Run DRC (the PDK's rules)</em>, or the <em>DRC</em> button of the Library Manager. A window shows the log and, at the end, the result: <em>PASS: DRC clean</em>, or the number of violations per rule. <em>Show errors in KLayout</em> opens the layout with the marker browser: click a rule, then a marker, and KLayout zooms to the error.</p>
+<figure><img src="{{img}}/flow_drc.png" alt="DRC result"><figcaption>DRC of the reference op-amp: clean. FOSSEDAlab runs SKY130's KLayout rule deck with its device and well rules (<code>feol</code>), its contact, metal and via rules (<code>beol</code>) and the manufacturing grid (<code>offgrid</code>).</figcaption></figure>
+<p>Errors you will meet: <code>m1.2</code> (two Metal1 shapes closer than 0.14 µm; often two shapes that should touch and miss by a few nm), <code>via.4a</code> (a Via1 closer than 0.055 µm to an edge of the Metal1 around it), <code>ct.4</code> (a contact, <code>mcon</code>, not covered by <code>li1</code>), <code>m3.1</code> (a Metal3 wire thinner than 0.3 µm). The script that drew the reference layout keeps generous distances, and its layout was clean at the first run.</p>
+
+<h3>2. LVS</h3>
+<p><em>FOSSEDAlab &gt; Run LVS</em> (KLayout or xschem) or the <em>LVS</em> button. FOSSEDAlab netlists the schematic in LVS mode, extracts the layout with SKY130's KLayout LVS deck and compares them device by device and net by net.</p>
+<figure><img src="{{img}}/flow_lvs.png" alt="LVS result"><figcaption>LVS of the reference op-amp: the netlists match.</figcaption></figure>
+<p>If they do not match, <em>Open LVS report in KLayout</em> opens the netlist browser: the circuits side by side, mismatching nets and devices in red; selecting one highlights it on the layout.</p>
+<figure><img src="{{img}}/klayout_lvs.png" alt="LVS netlist browser"><figcaption>KLayout's netlist browser on the LVS result.</figcaption></figure>
+<p>Typical causes: a missing pin label (the net gets a generated name), two nets shorted by a stray shape, a transistor whose <code>nf</code> or total width differs from the schematic (remember: the PCell's <code>w</code> is one finger's). The guard rings are not compared: they only connect the bulk, which the schematic gives each transistor directly.</p>
+<div class="fl-note">xschem writes the LVS netlist with the device names Netgen (Magic's LVS) uses. KLayout's SKY130 deck knows the MIM capacitor by another name and by its area and perimeter, so FOSSEDAlab rewrites that line before comparing: <code>XC1 out1 OUT sky130_fd_pr__cap_mim_m3_1 W=20 L=20</code> becomes <code>C1 out1 OUT sky130_fd_pr__model__cap_mim A=400 P=80</code>. You see it in the run folder's <code>opamp.cdl</code>.</div>
+<p>When both are clean, the cell list shows ✔ in the DRC and LVS columns.</p>

@@ -1,0 +1,22 @@
+<p>The layout adds wire capacitances that the schematic does not have. Post-layout simulation tells what they cost.</p>
+
+<h3>1. Extract</h3>
+<p><em>FOSSEDAlab &gt; Extract parasitics (PEX)</em> or the <em>PEX</em> button. Magic reads the layout and writes <code>opamp_pex.spice</code>: the transistors (one per finger: 70 for the reference layout) and every capacitance between wires and to substrate (476 here). It appears as the view <em>Extracted + parasitics</em>.</p>
+
+<h3>2. Simulate with the extracted view</h3>
+<p>Select the testbench <code>tb_opamp_ac</code>, right-click &gt; <em>Run &gt; Simulate with extracted views...</em> and tick <code>opamp</code>. The testbench is not changed: FOSSEDAlab replaces the op-amp's schematic by its extracted netlist in the simulation, connecting the pins by name (the extractor orders them its own way). From the command line: <code>fossedalab sim opamp_tut tb_opamp_ac --extracted opamp</code>.</p>
+<p>To use the extracted view in corners or Monte Carlo too, choose it in the Simulation Environment, tab <em>Views</em> (chapter 4): <em>Extracted (post-layout, from PEX)</em> for <code>opamp</code>. Best in a setup of its own (<em>Save as...</em>, e.g. <code>postlayout</code>), so the schematic setup stays as it is.</p>
+
+<h3>3. What the layout costs</h3>
+<table>
+<tr><th></th><th>Schematic</th><th>Post-layout</th><th>Change</th></tr>
+<tr><td>DC gain</td><td>82.35 dB</td><td>82.36 dB</td><td>none</td></tr>
+<tr><td>Unity-gain frequency</td><td>16.24 MHz</td><td>15.33 MHz</td><td>−5.6 %</td></tr>
+<tr><td>Phase margin</td><td>58.9°</td><td>57.7°</td><td>−1.2°</td></tr>
+<tr><td>Slew rate (rise / fall)</td><td>10.8 / 10.7 V/µs</td><td>10.1 / 9.9 V/µs</td><td>−6 to −7 %</td></tr>
+<tr><td>Settling to 1 mV</td><td>56 ns</td><td>73 ns</td><td>+31 %</td></tr>
+<tr><td>Offset</td><td>−0.05 mV</td><td>−0.05 mV</td><td>none</td></tr>
+<tr><td>Power</td><td>126.5 µW</td><td>126.5 µW</td><td>none</td></tr>
+</table>
+<p>DC results do not change (wires add no DC path); everything that depends on capacitance does. The extra capacitance at the first stage's output and at OUT lowers the second pole: less bandwidth and phase margin, and the settling, which needs both, suffers most. The layout costs more here than in the IHP SG13G2 version (−2.9 % of bandwidth there). The unity-gain frequency is still above 15 MHz at 27 °C, but with less margin. At 125 °C, where the schematic is already short (chapter 8), the layout makes it worse: check by how much with a <code>postlayout</code> setup and the corners.</p>
+<div class="fl-note">DC is unchanged because the schematic writes each transistor as its fingers in parallel (chapter 2), as the layout draws it and as Magic extracts it, one device per finger. Written as <code>W=8 nf=4</code>, SKY130's models would simulate the schematic with the parameters of 8 µm-wide transistors, and the post-layout simulation would seem to change the bias currents by 15 to 20 %: a difference of models, not of the layout.</div>

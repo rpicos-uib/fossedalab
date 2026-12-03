@@ -34,11 +34,12 @@
 <h3>2. Draw the schematic</h3>
 <ol>
 <li><kbd>Insert</kbd> opens xschem's symbol browser. From the library <code>sky130_fd_pr</code> place <code>nfet_01v8.sym</code> and <code>pfet_01v8.sym</code> for M1 to M8, and <code>cap_mim_m3_1.sym</code> for C1.</li>
-<li>Select each device and press <kbd>q</kbd> to set its properties: <code>W</code> (total width, in µm: SKY130 writes sizes without units), <code>L</code>, <code>nf</code> (number of fingers) from the table, <code>mult=1</code>. For C1: <code>W=20.0 L=20.0 MF=1</code>.</li>
+<li>Select each device and press <kbd>q</kbd> to set its properties: <code>W</code> the width of <em>one finger</em> (2, in µm: SKY130 writes sizes without units), <code>L</code> from the table, <code>nf=1</code>, and <code>mult</code> the number of fingers (M1: <code>W=2 L=1 nf=1 mult=4</code>). For C1: <code>W=20.0 L=20.0 MF=1</code>.</li>
 <li>From the library <code>devices</code>: <code>ipin.sym</code> for <strong>INP</strong>, <strong>INN</strong>, <strong>IBIAS</strong>, <code>opin.sym</code> for <strong>OUT</strong>, <code>iopin.sym</code> for <strong>VDD</strong> and <strong>VSS</strong> (set the name with <kbd>q</kbd>, property <code>lab</code>). These pins are the cell's interface.</li>
 <li>Connect with wires (<kbd>w</kbd>), or with net labels (<code>lab_pin.sym</code>): every label with the same name is the same net. The bulk of the NMOS goes to VSS, of the PMOS to VDD.</li>
 <li>Save (<kbd>Ctrl</kbd>+<kbd>s</kbd>).</li>
 </ol>
+<div class="fl-note">Why fingers in parallel, and not <code>W=8 nf=4</code>? In ngspice, SKY130's transistor models choose their parameters (their <em>bin</em>) from <code>W</code>, the total width: <code>W=20 nf=10</code> is simulated with the parameters of a 20&nbsp;µm-wide transistor, while each of its fingers is 2&nbsp;µm wide. For this op-amp that overstates the bias currents by 15 to 20&nbsp;%. Ten 2&nbsp;µm transistors in parallel (<code>W=2 mult=10</code>) are simulated as what the layout draws (chapter 5), and LVS compares them the same way. IHP SG13G2's models have no bins, so its version of this tutorial writes <code>w=8u ng=4</code>.</div>
 <figure><img src="{{img}}/xschem_opamp.png" alt="The op-amp schematic in xschem"><figcaption>The op-amp in xschem. Each transistor shows its size; the nets are named by labels. The FOSSEDAlab menu (top) links this schematic to its layout, its hierarchy and the verification tools.</figcaption></figure>
 
 <h3>3. The symbol</h3>

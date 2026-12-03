@@ -335,7 +335,25 @@ fossedalab selftest --pdk sky130A
      post-layout, exercise. Shared as they are: 13, 14, reference, admin. What differs is
      said in the text: temperature dominates the corners, process spreads less than
      mismatch, CMRR is set by mismatch, the narrower input range.
-   * Each PDK adds about 10 minutes to `fossedalab shots`, and that run is the
+   * Done (7.4): the SKY130 layout. `examples/opamp_layout_sky130.py` draws the op-amp
+     with the PDK's KLayout PCells (library skywater130, gdsfactory): each transistor
+     in a guard ring, a 20 µm MIM capacitor; DRC clean, LVS match, 70 devices and 476
+     capacitors extracted. Chapters 5-7 have SKY130 versions; only the exercise is
+     shown with IHP. Found on the way:
+     - SKY130's ngspice models choose their bin from the total W, so `W=8 nf=4` is
+       simulated as an 8 µm transistor while each drawn finger is 2 µm: the bias
+       currents were 15-20 % off the layout. The SKY130 kit writes each transistor as
+       its fingers in parallel (`per_finger`: `W=2 nf=1 mult=4`); schematic and
+       post-layout now agree in DC. All SKY130 numbers were retaken.
+     - The SKY130 KLayout DRC deck checks nothing unless given `feol`, `beol`
+       (and `offgrid`): every SKY130 DRC so far had passed without checking. The
+       description and `pdk-detect` now pass them.
+     - KLayout's SKY130 LVS deck knows the MIM capacitor as
+       `C… sky130_fd_pr__model__cap_mim A=… P=…`, not as xschem's (Netgen's)
+       `XC… sky130_fd_pr__cap_mim_m3_1 W=… L=…`: `[klayout.lvs_devices]` in the PDK
+       description rewrites those lines of the LVS netlist (`flows.lvs_rewrite`).
+   * The SKY130 run of `fossedalab shots --pdk sky130A` takes about 3.5 hours (its
+     models simulate much more slowly than IHP's), and that run is the
      strictest test of steps 4–5 on a real design.
    * The videos stay IHP.
 

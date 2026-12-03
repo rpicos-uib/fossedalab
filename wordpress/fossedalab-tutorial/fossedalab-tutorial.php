@@ -3,7 +3,7 @@
  * Plugin Name:       FOSSEDAlab Tutorial
  * Plugin URI:        https://memristors.uib.es/index.php/education/fosslab/
  * Description:       The analog design flow with free tools and the IHP SG13G2 or SkyWater SKY130 open PDK: an op-amp from schematic to post-layout simulation. Insert with [fossedalab_tutorial] (all chapters, with navigation) or [fossedalab_chapter slug="..."].
- * Version:           0.4.1
+ * Version:           0.5.0
  * Requires at least: 5.8
  * Requires PHP:      7.4
  * Author:            R. Picos (Universitat de les Illes Balears)
@@ -15,7 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'FOSSEDALAB_TUT_VERSION', '0.4.1' );
+define( 'FOSSEDALAB_TUT_VERSION', '0.5.0' );
 define( 'FOSSEDALAB_TUT_DIR', plugin_dir_path( __FILE__ ) );
 define( 'FOSSEDALAB_TUT_URL', plugin_dir_url( __FILE__ ) );
 

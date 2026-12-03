@@ -77,6 +77,9 @@ drc_antenna    = "--antenna"
 # Substrate/well taps (ptap1, ntap1) are not drawn in schematics: they only
 # connect the bulk, so they are not extracted as devices.
 lvs  = "{python} {root}/libs.tech/klayout/tech/lvs/run_lvs.py --layout={gds} --netlist={cdl} --topcell={cell} --run_dir={out} --disable_tap_extraction"
+# If the LVS rules know a device by another name than xschem's symbols write
+# (SKY130's MIM capacitors), a table [klayout.lvs_devices] rewrites those lines
+# of the schematic's netlist before LVS; see sky130A.toml. IHP needs none.
 
 [magic]
 rc = "libs.tech/magic/ihp-sg13g2.magicrc"

@@ -1,4 +1,4 @@
-<p>Up to now every simulation stood on its own: one testbench, one setup, one run. A real characterisation is often a chain. Some measurements need the result of another one as an input. The classic case is the op-amp's open-loop gain. With no feedback, a gain of 15 000 (84 dB) turns a 2 mV offset into 30 V at the output: the output is pinned to a rail. So the gain can only be measured if the input is first corrected by the op-amp's own offset, which another testbench measures. A <strong>project</strong> runs several testbenches in order, and passes the results of some of them to the others.</p>
+<p>Up to now every simulation stood on its own: one testbench, one setup, one run. A real characterisation is often a chain. Some measurements need the result of another one as an input. The classic case is the op-amp's open-loop gain. With no feedback, a gain of 13 000 (82 dB) turns a 2 mV offset into 26 V at the output: the output is pinned to a rail. So the gain can only be measured if the input is first corrected by the op-amp's own offset, which another testbench measures. A <strong>project</strong> runs several testbenches in order, and passes the results of some of them to the others.</p>
 
 <h3>What you need</h3>
 <ul>
@@ -18,12 +18,12 @@ print vos</code></pre>
 <p>Run the Monte Carlo of <code>tb_opamp_ol</code> on its own (Simulation Environment, mismatch, 100 runs). With <code>vos</code> = 0 nothing corrects each chip's offset:</p>
 <table>
 <tr><th>tb_opamp_ol alone, 100 runs</th><th>Mean ± σ</th><th>Range</th></tr>
-<tr><td>Output DC level</td><td>0.91 ± 0.86 V</td><td>0.00 … 1.77 V</td></tr>
-<tr><td>DC gain</td><td>{{v:ol_a0_mean}} ± {{v:ol_a0_std}} dB</td><td>0.7 … 75.1 dB</td></tr>
+<tr><td>Output DC level</td><td>0.90 ± 0.86 V</td><td>0.00 … 1.77 V</td></tr>
+<tr><td>DC gain</td><td>{{v:ol_a0_mean}} ± {{v:ol_a0_std}} dB</td><td>1.5 … 70.2 dB</td></tr>
 <tr><td>Yield (all specs)</td><td colspan="2">{{v:ol_yield}} %</td></tr>
 </table>
 <figure><img src="{{img}}/ol_alone_hist_vout.png" alt="Output level without offset correction"><figcaption>Without offset correction: every output is stuck at a rail (0 or 1.8 V), where the gain is meaningless.</figcaption></figure>
-<p>These numbers describe the testbench, not the op-amp. Each chip is measured far from its own operating point; in 20 of the 100 runs the output is so deep in a rail that the measurements fail altogether. With 84 dB of gain not one chip is measured right (with IHP SG13G2's 58 dB, 5 % are).</p>
+<p>These numbers describe the testbench, not the op-amp. Each chip is measured far from its own operating point; in 20 of the 100 runs the output is so deep in a rail that the measurements fail altogether. With 82 dB of gain not one chip is measured right (with IHP SG13G2's 58 dB, 5 % are).</p>
 
 <h3>3. The project <code>opamp_char</code></h3>
 <p>Menu <em>Projects</em> of the Library Manager lists the projects of your workspace. Open <code>opamp_char</code>:</p>
@@ -56,13 +56,13 @@ print vos</code></pre>
 <h3>5. Results</h3>
 <table>
 <tr><th>Output</th><th>gain (15 corners)</th><th>gain_mc (100 runs): mean ± σ</th></tr>
-<tr><td>Output DC level</td><td>0.9946 … 0.9998 V</td><td>0.999 ± 0.003 V</td></tr>
-<tr><td>DC gain</td><td>82.11 … 84.72 dB</td><td>{{v:proj_mc_a0_mean}} ± {{v:proj_mc_a0_std}} dB</td></tr>
-<tr><td>Unity-gain frequency</td><td>14.04 … 19.79 MHz</td><td>17.10 ± 0.30 MHz</td></tr>
-<tr><td>Phase margin</td><td>60.83 … 62.12°</td><td>61.11 ± 0.45°</td></tr>
+<tr><td>Output DC level</td><td>0.9997 … 1.0000 V</td><td>0.999 ± 0.003 V</td></tr>
+<tr><td>DC gain</td><td>80.83 … 83.65 dB</td><td>{{v:proj_mc_a0_mean}} ± {{v:proj_mc_a0_std}} dB</td></tr>
+<tr><td>Unity-gain frequency</td><td>13.63 … 18.76 MHz</td><td>16.25 ± 0.29 MHz</td></tr>
+<tr><td>Phase margin</td><td>58.76 … 59.49°</td><td>58.87 ± 0.47°</td></tr>
 <tr><td>Yield (all specs)</td><td></td><td>{{v:proj_mc_yield}} %</td></tr>
 </table>
-<p>Every chip is now measured in its linear range. The σ of the output level (2.5 mV) is the σ of the offset: the output sits at V<sub>CM</sub> + V<sub>OS</sub>, chip by chip, as intended. At <code>tt_27C</code> the open-loop testbench gives {{v:proj_a0}} dB, {{v:proj_ugf}} MHz and {{v:proj_pm}}°, the same as <code>tb_opamp_ac</code> (chapter 3), whose 1 GΩ resistor closes the loop for DC only. The two methods agree.</p>
+<p>Every chip is now measured in its linear range. The σ of the output level (2.7 mV) is the σ of the offset: the output sits at V<sub>CM</sub> + V<sub>OS</sub>, chip by chip, as intended. At <code>tt_27C</code> the open-loop testbench gives {{v:proj_a0}} dB, {{v:proj_ugf}} MHz and {{v:proj_pm}}°, the same as <code>tb_opamp_ac</code> (chapter 3), whose 1 GΩ resistor closes the loop for DC only. The two methods agree.</p>
 <div class="fl-note">The offset in this chapter ({{v:proj_vos}} mV at tt_27C) is also the {{v:vos}} mV of <code>tb_opamp_ac</code> in chapter 3, although that testbench feeds INN through a 1 GΩ resistor: in SKY130's models the gate current of these transistors is negligible, so nothing drops across it. (In IHP SG13G2, whose models include gate tunnelling, the same resistor adds 2 mV.)</div>
 
 <h3>6. Running again, and running part of it</h3>

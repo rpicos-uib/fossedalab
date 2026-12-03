@@ -282,6 +282,8 @@ def _klayout(root: Path, f: Found) -> None:
         top = "top_cell" if "top_cell" in v else "topcell"
         data["drc"] = (f"klayout -b -r {{root}}/{_rel(root, deck)} -rd input={{gds}} -rd {top}={{cell}} "
                        f"-rd report={{out}}/{{cell}}_drc.lyrdb")
+        # rule groups some decks leave off unless asked (SKY130's: then it checks nothing)
+        data["drc"] += "".join(f" -rd {g}=true" for g in ("feol", "beol", "offgrid") if g in v)
         density = list(deck.parent.rglob("density*"))
         if density and "decks" in v:
             data["drc_no_density"] = "-rd decks=all,-density"     # whole-die coverage rules

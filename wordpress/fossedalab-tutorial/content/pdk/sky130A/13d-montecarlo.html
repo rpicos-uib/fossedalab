@@ -24,12 +24,12 @@
 <figure><img src="{{img}}/proj_my_results.png" alt="The finished project"><figcaption>Your <code>my_datasheet</code>: six steps. Selected: the DC gain of 100 chips, each measured at its own offset.</figcaption></figure>
 <table>
 <tr><th>Over 100 chips</th><th>Mean ± σ</th><th>Worst</th></tr>
-<tr><td>Offset</td><td>−0.72 ± 2.49 mV</td><td>−6.32 mV</td></tr>
-<tr><td>DC gain</td><td>83.67 ± 0.04 dB</td><td>83.59 dB</td></tr>
+<tr><td>Offset</td><td>−0.61 ± 2.67 mV</td><td>−6.65 mV</td></tr>
+<tr><td>DC gain</td><td>82.35 ± 0.04 dB</td><td>82.26 dB</td></tr>
 <tr><td>CMRR</td><td>{{v:full_mc_cmrr_mean}} ± {{v:full_mc_cmrr_std}} dB</td><td>{{v:full_mc_cmrr_min}} dB</td></tr>
 </table>
 <figure><img src="{{img}}/full_cmrr_mc_hist.png" alt="CMRR over mismatch"><figcaption>CMRR over 100 chips: {{v:full_mc_cmrr_mean}} ± {{v:full_mc_cmrr_std}} dB, worst {{v:full_mc_cmrr_min}} dB.</figcaption></figure>
-<p>Over the corners CMRR goes from {{v:full_cmrr_min}} to {{v:full_cmrr_max}} dB; over mismatch its σ is {{v:full_mc_cmrr_std}} dB, and the histogram is lopsided: most chips between 70 and 90 dB, a few far above (up to 124 dB, where the common-mode gain happens to cancel). In this op-amp the common-mode gain is very small to begin with ({{v:full_cmrr}} dB below the differential gain at the typical corner), so the random differences between twin transistors make a large part of it. In IHP SG13G2 the opposite holds: there the circuit itself sets the CMRR (64 dB), and mismatch moves it by only 1.3 dB.</p>
+<p>Over the corners CMRR goes from {{v:full_cmrr_min}} to {{v:full_cmrr_max}} dB; over mismatch its σ is {{v:full_mc_cmrr_std}} dB, and the histogram is lopsided: three chips in four between 70 and 90 dB, the rest above (up to 113 dB, where the common-mode gain happens to cancel). In this op-amp the common-mode gain is very small to begin with ({{v:full_cmrr}} dB below the differential gain at the typical corner), so the random differences between twin transistors make a large part of it. In IHP SG13G2 the opposite holds: there the circuit itself sets the CMRR (64 dB), and mismatch moves it by only 1.3 dB.</p>
 </div>
 
 <div class="fl-step"><h4>4. What you have built</h4>

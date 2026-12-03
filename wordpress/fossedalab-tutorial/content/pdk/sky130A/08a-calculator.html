@@ -12,7 +12,7 @@
 <li><em>Try it</em>: the testbench runs once, with the setup's design variables, and the value appears under the code.</li>
 </ol>
 <figure><img src="{{img}}/calc_pm.png" alt="The calculator: phase margin"><figcaption>Phase margin of <code>tb_opamp_ac</code>: the choices, the ngspice code they make, and the value: {{v:calc_pm}}°.</figcaption></figure>
-<p>The testbench's own <code>pm</code> is {{v:pm}}°: it assumes the phase starts at exactly 0°, while the calculator subtracts the phase at 10 Hz, which has already turned {{v:calc_pm_diff}}° (with 84 dB of gain and 17 MHz of bandwidth the first pole is at about 1 kHz, 17 MHz divided by the gain, so at 10 Hz the phase has started to turn). The calculator's definition also works for an inverting gain, whose phase starts at 180°.</p>
+<p>The testbench's own <code>pm</code> is {{v:pm}}°: it assumes the phase starts at exactly 0°, while the calculator subtracts the phase at 10 Hz, which has already turned {{v:calc_pm_diff}}° (with 82 dB of gain and 16 MHz of bandwidth the first pole is at about 1 kHz, 16 MHz divided by the gain, so at 10 Hz the phase has started to turn). The calculator's definition also works for an inverting gain, whose phase starts at 180°.</p>
 <p>Fill in <em>The output</em> (name, label, unit, scale, the specification) and press <em>Add output</em>; then <em>Save setup</em> in the Simulation Environment. From now on corners, Monte Carlo and projects measure it like any other output.</p>
 <figure><img src="{{img}}/calc_outputs.png" alt="The new output"><figcaption>The new output <code>pm2</code> in the list. Its code is stored in the setup, as statements separated by <code>;</code>.</figcaption></figure>
 

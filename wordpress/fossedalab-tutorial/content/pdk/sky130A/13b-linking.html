@@ -16,7 +16,7 @@
 <tr><th>Name</th><th>Expression</th><th>Label</th><th>Lower limit</th><th>Scale</th><th>Unit</th></tr>
 <tr><td><code>gm180</code></td><td><code>meas ac gm180 find gain when phase=-180</code></td><td>Gain margin</td><td>10</td><td>-1</td><td>dB</td></tr>
 </table>
-<p>The gain margin is how far below 0 dB the gain is where the phase reaches −180°. The <code>meas</code> gives that gain (negative, −13.6 dB at tt); <em>Scale</em> −1 shows it as the usual positive margin. <em>Save setup</em>.</p>
+<p>The gain margin is how far below 0 dB the gain is where the phase reaches −180°. The <code>meas</code> gives that gain (negative, −12.9 dB at tt); <em>Scale</em> −1 shows it as the usual positive margin. <em>Save setup</em>.</p>
 </div>
 
 <div class="fl-step"><h4>3. The second step, with its input</h4>
@@ -43,6 +43,6 @@ running 15 corners
   ...</code></pre>
 <p><code>offset</code> did not run again: its testbench, setup and inputs are the same as last time. <code>gain</code> ran with, at each corner, the offset of that corner. Tab <em>Inputs given</em> (select step <code>gain</code>) shows the values it received:</p>
 <figure><img src="{{img}}/proj_my_gain_results.png" alt="Inputs given to step gain"><figcaption>The offset each corner of <code>gain</code> received, in volts (SPICE units, not the mV of the table).</figcaption></figure>
-<p>The results: output level 0.995–1.000 V at every corner (the op-amp sits at its own operating point), DC gain 82.1–84.7 dB, UGF 14.0–19.8 MHz.</p>
-<div class="fl-note">Try it: edit the input (double-click the step, then the input) to <code>offset.vos * 0</code> and run. Only <code>gain</code> runs, and its output falls to the bottom of its swing: with 84 dB of gain, an offset of 0.2 mV left uncorrected is 3 V at the output. Without the offset correction the op-amp is no longer at its operating point. Put <code>offset.vos</code> back.</div>
+<p>The results: output level 1.000 V at every corner (the op-amp sits at its own operating point), DC gain 80.8–83.7 dB, UGF 13.6–18.8 MHz.</p>
+<div class="fl-note">Try it: edit the input (double-click the step, then the input) to <code>offset.vos * 0</code> and run. Only <code>gain</code> runs, and its output leaves its operating point: with 82 dB of gain, even the 0.05 mV offset left uncorrected moves the output by 0.7 V. Without the offset correction the op-amp is no longer at its operating point. Put <code>offset.vos</code> back.</div>
 </div>

@@ -1,7 +1,7 @@
 <p>Parts 13.1 to 13.4 built offset, gain and CMRR. <code>opamp_full</code> has four more testbenches, each a small lesson in measuring with ngspice. Open them from the Library Manager (library <code>opamp_tut</code>) while you read.</p>
 
 <h3>PSRR</h3>
-<p><code>tb_opamp_psrr</code> is <code>tb_cmrr</code> of part 13.3 with the AC signal moved from the inputs to the supply (<code>VVDD</code>: <code>dc {vdd} ac 1</code>): its output is the gain from VDD to OUT, <code>asup</code>, and PSRR<sup>+</sup> = A0 − asup, with A0 from step <code>gain</code> exactly as for CMRR. Over the corners PSRR<sup>+</sup> goes from 62.8 to 74.9 dB; over mismatch it is {{v:full_mc_psrr_mean}} ± {{v:full_mc_psrr_std}} dB.</p>
+<p><code>tb_opamp_psrr</code> is <code>tb_cmrr</code> of part 13.3 with the AC signal moved from the inputs to the supply (<code>VVDD</code>: <code>dc {vdd} ac 1</code>): its output is the gain from VDD to OUT, <code>asup</code>, and PSRR<sup>+</sup> = A0 − asup, with A0 from step <code>gain</code> exactly as for CMRR. Over the corners PSRR<sup>+</sup> goes from 72.1 to 81.6 dB; over mismatch it is {{v:full_mc_psrr_mean}} ± {{v:full_mc_psrr_std}} dB.</p>
 
 <h3>Noise</h3>
 <p><code>tb_opamp_noise</code> runs ngspice's <code>noise</code> analysis at the op-amp's own operating point (INN at V<sub>CM</sub> + offset, from step <code>offset</code>) and refers the output noise to the input source:</p>
@@ -29,7 +29,7 @@ end</code></pre>
 <p>Then it looks for the range where the DC gain is within 6 dB of A0 and the gain at 1 MHz within 3 dB of its value at V<sub>CM</sub> = 1.0 V. Both references come from step <code>gain</code>, as the inputs <code>a0 = gain.a0</code> and <code>ugf = gain.ugf</code> (the gain at 1 MHz of a one-pole op-amp is 20·log<sub>10</sub>(UGF / 1 MHz)).</p>
 <figure><img src="{{img}}/xschem_tb_icmr.png" alt="Input range testbench"><figcaption><code>tb_opamp_icmr</code>: the testbench of chapter 3 with a loop in its <code>.control</code> block.</figcaption></figure>
 <figure><img src="{{img}}/full_range_waves.png" alt="Gain at 1 MHz versus input common mode"><figcaption>Gain at 1 MHz against V<sub>CM</sub>, 15 corners. Below about 0.7 V the tail transistor M5 leaves saturation and the bias current falls; above about 1.25 V the input pair M1-M2 goes into triode.</figcaption></figure>
-<p>Both limits are those of the textbook: V<sub>CM,min</sub> = V<sub>GS1</sub> + V<sub>DS,sat5</sub> and V<sub>CM,max</sub> = V<sub>DD</sub> − |V<sub>GS3</sub>| + V<sub>TH1</sub>. Typical: {{v:full_vin_lo}} to {{v:full_vin_hi}} V. Worst corners: {{v:full_vin_lo_worst}} to {{v:full_vin_hi_worst}} V, which still includes the 1.0 V used everywhere in this tutorial, but with only 0.1 V to spare at the top, and a range only 0.3 V wide on a 1.8 V supply: SKY130's transistors have higher threshold voltages than IHP SG13G2's, and this op-amp's NMOS input pair and PMOS mirror take a threshold each from the supply.</p>
+<p>Both limits are those of the textbook: V<sub>CM,min</sub> = V<sub>GS1</sub> + V<sub>DS,sat5</sub> and V<sub>CM,max</sub> = V<sub>DD</sub> − |V<sub>GS3</sub>| + V<sub>TH1</sub>. Typical: {{v:full_vin_lo}} to {{v:full_vin_hi}} V. Worst corners: {{v:full_vin_lo_worst}} to {{v:full_vin_hi_worst}} V, which still includes the 1.0 V used everywhere in this tutorial, but with only 0.1 V to spare at the top, and a range only 0.35 V wide on a 1.8 V supply: SKY130's transistors have higher threshold voltages than IHP SG13G2's, and this op-amp's NMOS input pair and PMOS mirror take a threshold each from the supply.</p>
 <div class="fl-note">The low end is a good example of why the definition matters: with V<sub>CM</sub> too low the DC gain can stay high (less current, more gain) while the gain-bandwidth has already fallen by tens of dB, as the figure shows. Judged on DC gain alone the range would look wider than it is.</div>
 
 <h3>Output swing</h3>
@@ -40,5 +40,5 @@ meas dc gmax max g
 let ghalf = gmax / 2
 meas dc vout_lo find v(out) when g=$&amp;ghalf rise=1
 meas dc vout_hi find v(out) when g=$&amp;ghalf fall=1</code></pre>
-<p>Without the offset from step <code>offset</code> the sweep would not be centred on the transition, and in Monte Carlo it would miss it altogether: the whole transition, rail to rail, is about 0.1 mV wide (1.8 V divided by a gain of 15 000), far less than the σ of the offset.</p>
+<p>Without the offset from step <code>offset</code> the sweep would not be centred on the transition, and in Monte Carlo it would miss it altogether: the whole transition, rail to rail, is about 0.1 mV wide (1.8 V divided by a gain of 13 000), far less than the σ of the offset.</p>
 
