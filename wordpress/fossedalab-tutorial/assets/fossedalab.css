@@ -18,7 +18,7 @@
 @media (max-width: 860px) {
   .fossedalab { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 }
-.fossedalab-toc { position: sticky; top: 1rem; align-self: start; font-size: .92rem; }
+.fossedalab-toc { align-self: start; font-size: .92rem; }
 @media (max-width: 860px) { .fossedalab-toc { position: static; } }
 .fossedalab-toc ol { margin: 0; padding-left: 0; list-style: none; }
 .fossedalab-toc .fossedalab-num { color: var(--fl-muted); display: inline-block; min-width: 1.6em; }
@@ -34,7 +34,7 @@
   display: inline-block; font-size: .7rem; padding: 0 .4rem; border-radius: 999px;
   background: #fff4e5; color: var(--fl-warn); white-space: nowrap;
 }
-.fossedalab-chapter { min-width: 0; }
+.fossedalab-chapter { min-width: 0; grid-column: 1 / -1; }
 .fossedalab-kicker { color: var(--fl-muted); font-size: .85rem; margin: 0; text-transform: uppercase; letter-spacing: .04em; }
 .fossedalab-title { margin-top: .2rem; }
 .fossedalab-draft { background: #fff4e5; border-left: 4px solid var(--fl-warn); padding: .6rem .9rem; }
