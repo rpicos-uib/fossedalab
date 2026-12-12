@@ -205,8 +205,9 @@ c = course.Course(id="vlsi-2027", teachers=["tina"], pdk="sky130A")
 check("course file: pdk line", "pdk      sky130A" in c.text() and course.Course.parse(c.text()).pdk == "sky130A")
 check("course file: no pdk line for IHP", "pdk" not in course.Course(id="a", teachers=["t"]).text())
 check("course: the example in sky130A", not course.Course(id="b", teachers=["t"], pdk="sky130A", example="ro").problems())
-check("course: no example for gf180mcuD",
-      any("example" in x for x in course.Course(id="b", teachers=["t"], pdk="gf180mcuD", example="ro").problems()))
+check("course: the example in gf180mcuD", not course.Course(id="b", teachers=["t"], pdk="gf180mcuD", example="ro").problems())
+check("course: no example for a PDK without the op-amp",
+      any("example" in x for x in course.Course(id="b", teachers=["t"], pdk="other130", example="ro").problems()))
 from fossedalab.examples import opamp as _opamp
 check("course: the example's PDKs are the op-amp's kits", set(course.EXAMPLE_PDKS) == set(_opamp.KITS))
 check("course: changing the PDK is flagged",

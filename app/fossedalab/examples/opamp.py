@@ -56,6 +56,7 @@ class Kit:
     cap_props: tuple[tuple[str, str], ...]     # the Miller cap's properties; {side} = its side
     cc_side: float
     models: str
+    cap_pins: tuple[str, str] = ("c0", "c1")   # the Miller cap's pins: to out1, to OUT
     vdd: float = 1.2
     vcm: float = 0.8
     vlow: float = 0.7
@@ -109,7 +110,38 @@ SKY130 = Kit("sky130A", "SkyWater SKY130", "sky130_fd_pr/nfet_01v8.sym", "sky130
              solution={"A0dB_mean": "82.35", "A0dB_sd": "0.041", "GBW_mean": "18.97e6", "GBW_sd": "0.323e6",
                        "VOS_mean": "-0.576e-3", "VOS_sd": "2.83e-3", "FP2_mean": "26.89e6", "FP2_sd": "0"})
 
-KITS = {k.pdk: k for k in (IHP, SKY130)}
+# SG13CMOS5L: SG13G2's transistors and models (the same files), but no MIM: the Miller
+# capacitor is a metal fringe capacitor (M1-M4, 2.32 fF/um2; an approximate model, no corners),
+# 19.4 um on a side for about the IHP capacitance: 57.6 dB, 16.1 MHz, 60.5 deg, 91 uW
+# (tt, 27 C). IHP's limits hold for it.
+SG13CMOS5L = Kit("ihp-sg13cmos5l", "IHP SG13CMOS5L", "sg13cmos5l_pr/sg13_lv_nmos.sym", "sg13cmos5l_pr/sg13_lv_pmos.sym",
+                 "sg13_lv_nmos", "sg13_lv_pmos", ("w", "l", "ng", "m"), "u", "sg13cmos5l_pr/cap_mfringe.sym",
+                 (("name", "C1"), ("model", "cap_mfringe"), ("w", "{side}u"), ("l", "{side}u"), ("mmin", "1"),
+                  ("mmax", "4"), ("spiceprefix", "X")), 19.4,
+                 ".lib cornerMOSlv.lib mos_tt\n.include cap_mfringe.lib\n", cap_pins=("c1", "c2"), layout=False,
+                 va={"A0dB_mean": "57.6", "GBW_mean": "16.1e6", "VOS_mean": "1.73e-3", "SR": "10.5e6", "IDD": "65.7e-6"},
+                 # UGF 16.09 +- 0.227 MHz, PM 60.51 deg
+                 solution={"A0dB_mean": "57.61", "A0dB_sd": "0.031", "GBW_mean": "18.48e6", "GBW_sd": "0.261e6",
+                           "VOS_mean": "1.72e-3", "VOS_sd": "2.14e-3", "FP2_mean": "28.45e6", "FP2_sd": "0"})
+
+# GF180MCU: the 3.3 V transistors (nfet_03v3 / pfet_03v3) with the same sizes and a 2 fF/um2 MIM,
+# 19 um on a side, at 3.3 V: 97.9 dB, 15.2 MHz, 56.3 deg, 233 uW (tt, 27 C). Its slower transistors
+# leave less room: a larger capacitor misses 15 MHz, a smaller one 55 deg (the ff corners give 53.9).
+# Each transistor is written as its fingers in parallel (its models are binned on W, as SKY130's).
+# No exercise solution: its ngspice models give no Monte Carlo spread (see gf180mcuD.toml).
+GF180 = Kit("gf180mcuD", "GlobalFoundries GF180MCU", "symbols/nfet_03v3.sym", "symbols/pfet_03v3.sym",
+            "nfet_03v3", "pfet_03v3", ("W", "L", "nf", "m"), "u", "symbols/cap_mim_2f0fF.sym",
+            (("name", "C1"), ("model", "cap_mim_2f0fF"), ("W", "{side}e-6"), ("L", "{side}e-6"), ("m", "1"),
+             ("spiceprefix", "X")), 19.0,
+            ".include $::180MCU_MODELS/design.ngspice\n.lib $::180MCU_MODELS/sm141064.ngspice typical\n"
+            ".lib $::180MCU_MODELS/sm141064.ngspice cap_mim\n"
+            ".lib $::180MCU_MODELS/sm141064.ngspice mimcap_typical\n",
+            cap_pins=("G", "B"), vdd=3.3, vcm=1.65, vlow=1.5, vhigh=1.8, pdiss_max=250, idd_max=100, a0_min=90,
+            va={"A0dB_mean": "97.9", "GBW_mean": "15.2e6", "VOS_mean": "-0.66e-6", "SR": "12.0e6", "IDD": "60.5e-6"},
+            vin_lo_max=1.0, vin_hi_min=2.5, vout_lo_max=0.5, vout_hi_min=2.6, vn1k_max=500,
+            per_finger=True, layout=False)
+
+KITS = {k.pdk: k for k in (IHP, SKY130, SG13CMOS5L, GF180)}
 KIT = IHP
 
 
@@ -121,6 +153,11 @@ def use(pdk: str) -> Kit:
     KIT = KITS[pdk]
     MODELS = KIT.models
     return KIT
+
+
+def has_mc() -> bool:
+    """Whether the kit's PDK can run Monte Carlo (GF180MCU cannot)."""
+    return bool(pdks.get(KIT.pdk).variations())
 
 
 def _g(x: float) -> str:
@@ -226,7 +263,7 @@ def opamp_schematic(paths) -> str:
     mos("M6", 1000, -700, "OUT", "out1", "VDD")
     mos("M7", 1000, -300, "OUT", "IBIAS", "VSS")
     b.device(k.cap, 800, -550, {n: v.format(side=f"{k.cc_side:.1f}") for n, v in k.cap_props},
-             {"c0": "out1", "c1": "OUT"})
+             dict(zip(k.cap_pins, ("out1", "OUT"))))
     for i, (kind, net) in enumerate((("ipin", "INP"), ("ipin", "INN"), ("ipin", "IBIAS"))):
         b.pin(kind, -100, -700 + 80 * i, net)
     b.pin("opin", 1250, -500, "OUT")
@@ -540,9 +577,10 @@ def char_project(lib: str = "opamp_tut"):
         "set to VCM plus the op-amp's own offset, which tb_opamp_offset measures first."), [
         Step("offset", lib, "tb_opamp_offset", "", "corners"),
         Step("gain", lib, "tb_opamp_ol", "", "corners", {"vos": "offset.vos"}),
+    ] + ([
         Step("offset_mc", lib, "tb_opamp_offset", "", "montecarlo"),
         Step("gain_mc", lib, "tb_opamp_ol", "", "montecarlo", {"vos": "offset_mc.vos"}),
-    ])
+    ] if has_mc() else []))
 
 
 def va_setup(lib: str = "opamp_tut") -> Setup:

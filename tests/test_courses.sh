@@ -135,7 +135,7 @@ check "a course's PDK cannot change" bash -c "! SUDO_USER=tina $FC apply /tmp/cp
 sed -e "s/^id       micro-2026/id       vlsi-2027/" -e "s/^example  none/example  ro/" /tmp/cpdk.course > /tmp/cpdk2.course
 check "SKY130 course with the example" bash -c "SUDO_USER=tina $FC apply /tmp/cpdk2.course"
 check "its example built in SKY130" grep -qx "init --pdk sky130A" $P/shared/vlsi-2027/init.args
-sed -e "s/^id       vlsi-2027/id       gf-2027/" -e "s/^pdk      sky130A/pdk      gf180mcuD/" /tmp/cpdk2.course > /tmp/cpdk3.course
+sed -e "s/^id       vlsi-2027/id       gf-2027/" -e "s/^pdk      sky130A/pdk      other130/" /tmp/cpdk2.course > /tmp/cpdk3.course
 check "no example for a PDK it does not exist for" bash -c "! SUDO_USER=tina $FC apply /tmp/cpdk3.course"
 
 # archive, legacy import

@@ -241,11 +241,12 @@ def full_project(lib: str = "opamp_tut"):
         S("range", lib, "tb_opamp_icmr", "", "corners", {"a0": "gain.a0", "ugf": "gain.ugf"}),
         S("swing", lib, "tb_opamp_swing", "", "corners", {"vos": "offset.vos"}),
         S("tran", lib, "tb_opamp_tran", "", "corners"),
+    ] + ([
         S("offset_mc", lib, "tb_opamp_offset", "full", "montecarlo"),
         S("gain_mc", lib, "tb_opamp_ol", "full", "montecarlo", {"vos": "offset_mc.vos"}),
         S("cmrr_mc", lib, "tb_opamp_cmrr", "", "montecarlo", {"vos": "offset_mc.vos", "a0": "gain_mc.a0"}),
         S("psrr_mc", lib, "tb_opamp_psrr", "", "montecarlo", {"vos": "offset_mc.vos", "a0": "gain_mc.a0"}),
-    ])
+    ] if opamp.has_mc() else []))
 
 
 def build(ws: Workspace, lib: str = "opamp_tut") -> list[str]:

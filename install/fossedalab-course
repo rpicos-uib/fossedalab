@@ -27,7 +27,7 @@
 #   - example ro: one shared copy of the tutorial's op-amp in $PREFIX/shared/ID,
 #     which the students see read only; rw: a copy in each workspace (never
 #     overwritten); the exercise's solution is never included; the example
-#     exists for the PDKs of EXAMPLE_PDKS (in SKY130 without its layout);
+#     exists for the PDKs of EXAMPLE_PDKS (with a layout in IHP SG13G2 and SKY130 only);
 #   - installs the file as $PREFIX/courses/ID.course (readable by its teachers
 #     only) and updates the public $PREFIX/courses/index.
 # Who may apply: root; or, through sudo, a teacher of the course as it is now
@@ -57,7 +57,7 @@ usage() { sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 # --- reading a course file ---------------------------------------------------------
 
 FORMAT=1          # course file format this script understands
-EXAMPLE_PDKS="ihp-sg13g2 sky130A"   # the tutorial's op-amp exists for these (app/fossedalab/examples/opamp.py)
+EXAMPLE_PDKS="ihp-sg13g2 sky130A ihp-sg13cmos5l gf180mcuD"   # the tutorial's op-amp exists for these (app/fossedalab/examples/opamp.py)
 C_ID=; C_TITLE=; C_STATE=active; C_TEACHERS=; C_ACCESS=rX; C_EXAMPLE=none; C_LIBRARY=opamp_tut; C_PDK=ihp-sg13g2
 C_TUTORIAL=; S_USERS=(); S_NAMES=()
 

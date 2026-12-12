@@ -45,7 +45,7 @@ EXAMPLE = {"none": "no example library", "ro": "one shared copy, read only",
 STATES = ("active", "archived")
 LEGACY_ID = "default"
 DEFAULT_PDK = "ihp-sg13g2"
-EXAMPLE_PDKS = ("ihp-sg13g2", "sky130A")   # the tutorial's op-amp exists for these (examples/opamp.py KITS)
+EXAMPLE_PDKS = ("ihp-sg13g2", "sky130A", "ihp-sg13cmos5l", "gf180mcuD")   # the tutorial's op-amp exists for these (examples/opamp.py KITS)
 FORMAT = 1           # course file format (install/fossedalab-course knows the same number)
 
 
