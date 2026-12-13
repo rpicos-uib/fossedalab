@@ -103,6 +103,18 @@ if [ "$TOOL" = "fossedalab-supervisor" ]; then
         done
     fi
     export FOSSEDALAB_ROSTER="$roster"
+    # The container sees only $HOME and FOSSEDALAB_BINDS: add the folders where the
+    # students' homes are, as written in the user database and, when that is a
+    # link (/home/x -> /home2/x), as they really are.
+    IFS=';' read -r -a _entries <<< "$roster"
+    for e in "${_entries[@]}"; do
+        h=${e#*:}
+        [ -d "$h" ] || continue
+        for d in "$(dirname "$h")" "$(dirname "$(readlink -f "$h")")"; do
+            [ "$d" != / ] || continue
+            case " $FOSSEDALAB_BINDS " in *" $d "*) ;; *) FOSSEDALAB_BINDS="$FOSSEDALAB_BINDS $d" ;; esac
+        done
+    done
     # the system configuration, for Courses > Edit system configuration
     [ -r "$CONF" ] && export FOSSEDALAB_CONF_TEXT="$(base64 < "$CONF" | tr -d '\n')" FOSSEDALAB_CONF_PATH="$CONF"
     [ -n "$FOSSEDALAB_DEBUG" ] && echo "fossedalab-run: roster: $roster" >&2
