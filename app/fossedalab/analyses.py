@@ -282,6 +282,9 @@ def control_block(items: list[Analysis], raw: str) -> str:
             + _added_lines(items, raw) + ".endc\n")
 
 
+KEEP_PLOT, BACK_PLOT = "set fl_plot = $curplot", "setplot $fl_plot"
+
+
 def _added_lines(items: list[Analysis], raw: str) -> str:
     # (appendwrite: the file may already hold the plots of the testbench's own analyses)
     return "".join(f"{a.command()}\nset appendwrite\nwrite {raw}\n" for a in items if a.enabled)
@@ -520,6 +523,9 @@ def apply(netlist: str, items: list[Analysis], raw: str) -> str:
     if ends:
         pos, block = ends[-1].start(), ("* --- added in the FOSSEDAlab Simulation Environment ---\n"
                                         + _added_lines(added, raw))
+        if any(a.enabled for a in items[:len(found)]):
+            # back to the testbench's last plot: outputs and the waveform count on it
+            block = f"{KEEP_PLOT}\n{block}{BACK_PLOT}\n"
     else:
         m = re.search(r"^\s*\.end\s*$", text, re.M | re.I)
         pos, block = m.start() if m else len(text), control_block(added, raw)

@@ -387,13 +387,25 @@ def add_measurements(text: str, outputs: list[Output], wave: str = "", wave_plot
     """Put the outputs' own measurements (and the waveform to save) at the end
     of the last .control block, after the testbench's analyses."""
 
-    lines = [ln for o in outputs for ln in o.control_lines()]
+    lines: list[str] = []
+    moved = False                # an output chose its plot (setplot): the next one starts from the testbench's
+    for part in [o.control_lines() for o in outputs]:
+        chooses = any(ln.lower().startswith("setplot") for ln in part)
+        if part and moved and not chooses:
+            lines.append(an.BACK_PLOT)
+            moved = False
+        lines += part
+        moved = moved or chooses
     if wave.strip():
         if wave_plot.strip():
             lines.append(f"setplot {wave_plot.strip()}")
+        elif moved:
+            lines.append(an.BACK_PLOT)
         lines.append(f"wrdata {WAVE_FILE} {wave.strip()}")
     if not lines:
         return text
+    if an.BACK_PLOT in lines:
+        lines.insert(0, an.KEEP_PLOT)
     ends = list(re.finditer(r"^\s*\.endc\b", text, re.M | re.I))
     block = "* --- added by the FOSSEDAlab Simulation Environment ---\n" + "\n".join(lines) + "\n"
     if not ends:

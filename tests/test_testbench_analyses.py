@@ -65,7 +65,8 @@ check("disabled: gone with its own measurements only",
 items = an.from_testbench(NET) + [an.parse_command("ac dec 10 1 1G")]
 got = live(an.apply(NET, items, "tb.raw"))
 check("added: after the testbench's", got[got.index("print srp"):] ==
-      ["print srp", "write tb.raw", "ac dec 10 1 1G", "set appendwrite", "write tb.raw", ".endc", ".end"], str(got))
+      ["print srp", "write tb.raw", an.KEEP_PLOT, "ac dec 10 1 1G", "set appendwrite", "write tb.raw", an.BACK_PLOT,
+       ".endc", ".end"], str(got))
 check("plots in order", an.plots(items) == ["op1", "tran1", "ac1"])
 
 # the schematic is edited later
@@ -147,6 +148,13 @@ if len(sys.argv) > 1:
     check("tb_opamp_tran with an added op", r.ok and names <= set(v), f"{r.error} {v}")
     s = fresh("tb_opamp_ac")
     r0, ref = run("tb_opamp_ac", s)
+    from fossedalab import calculator as calc
+    s.analyses.append(an.parse_command("noise v(out) VIN dec 20 1 100meg"))
+    s.outputs.insert(0, simenv.Output("vn", expr=";".join(calc.MEASURES["noise_in"].code("vn", {"f": "1k"}, s.plots()))))
+    r, v = run("tb_opamp_ac", s)
+    check("tb_opamp_ac with an added noise: every output and the waveform stay",
+          r.ok and v.pop("vn", 0) > 0 and v == ref and r.wave == r0.wave, f"{r.error} {ref} {v}")
+    s = fresh("tb_opamp_ac")
     s.analyses[0].enabled = False
     r, v = run("tb_opamp_ac", s)
     check("tb_opamp_ac without op: the AC measurements stay",
