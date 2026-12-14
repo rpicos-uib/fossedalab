@@ -1,12 +1,19 @@
-<p>So far every testbench carries its analyses in its <code>.control</code> block: <code>op</code>, <code>ac dec 50 1 10G</code>, <code>tran 1n 6u</code>... typed in ngspice's language. The Simulation Environment can also hold them as <strong>forms</strong>, the way commercial tools do: you choose the analysis and fill in its numbers, and FOSSEDAlab writes the commands. And it can run a <strong>parametric sweep</strong>: the same testbench for many values of a design variable or of the temperature, with each output plotted against it.</p>
+<p>Every testbench carries its analyses in its <code>.control</code> block: <code>op</code>, <code>ac dec 50 1 10G</code>, <code>tran 1n 4u</code>... typed in ngspice's language. The Simulation Environment shows them as <strong>forms</strong>, the way commercial tools do: you change their numbers, switch them off or add others, without touching the schematic and without losing what the testbench measures. And it can run a <strong>parametric sweep</strong>: the same testbench for many values of a design variable or of the temperature, with each output plotted against it.</p>
 
 <h3>1. The tab Analyses</h3>
-<p>Simulation Environment of <code>tb_opamp_ac</code>, first tab. Make a setup of your own for this chapter first (<em>Save as...</em>, name <code>forms</code>), so the default one stays as it is. An empty list means what you have used so far: the testbench's own <code>.control</code> block runs, and the tab says which analyses it has (here <code>op1</code>, <code>ac1</code>).</p>
-<figure><img src="{{img}}/ana_empty.png" alt="The tab Analyses, empty"><figcaption>No analyses in the setup: the testbench's own <code>.control</code> block runs.</figcaption></figure>
-<p>Press <em>Import from testbench</em>: FOSSEDAlab reads that block and turns every analysis it finds into a form. From now on, <strong>the list replaces the block</strong>: what the setup runs is what you see here.</p>
-<figure><img src="{{img}}/ana_list.png" alt="The analyses as a list"><figcaption>The two analyses of <code>tb_opamp_ac</code>, now in the setup: an operating point and an AC sweep from 1 Hz to 10 GHz.</figcaption></figure>
-<p>Double-click one (or <em>Edit</em>) to see its form. Every field says what it is; the ngspice command it makes is written below as you type, and a wrong value is refused with the reason (a logarithmic sweep cannot start at 0 Hz, a step longer than the simulation...).</p>
-<figure><img src="{{img}}/ana_ac_form.png" alt="The AC form"><figcaption>The AC analysis: sweep type, points, start and stop frequency, and the command they make: <code>ac dec 50 1 10G</code>.</figcaption></figure>
+<p>Open the Simulation Environment of <code>tb_opamp_ac</code>, first tab. Make a setup of your own for this chapter first (<em>Save as...</em>, name <code>forms</code>), so the default one stays as it is.</p>
+<p>The list already holds the analyses written in the testbench. The last column gives the names of what the testbench measures with each one.</p>
+<figure><img src="{{img}}/ana_list.png" alt="The tab Analyses with the testbench's analyses"><figcaption>The two analyses of <code>tb_opamp_ac</code>: an operating point, and an AC sweep from 1 Hz to 10 GHz with its gain, unity-gain frequency and phase margin.</figcaption></figure>
+
+<h3>2. Change an analysis</h3>
+<p>Double-click the AC analysis (or <em>Edit</em>) to see its form, and change <em>Points</em> from 50 to 20. Every field says what it is. The ngspice command is written below as you type, and a wrong value is refused with the reason (a logarithmic sweep cannot start at 0 Hz, a step longer than the simulation...).</p>
+<figure><img src="{{img}}/ana_ac_form.png" alt="The AC form"><figcaption>The AC analysis: sweep type, points, start and stop frequency, and the command they make: <code>ac dec 20 1 10G</code>.</figcaption></figure>
+<p>The column <em>Where from</em> now says <em>changed; was ac dec 50 1 10G</em>. Press <em>Run nominal</em>: every output is still there. The gain is the same, 57.61 dB. The unity-gain frequency goes from 16.17 to 16.18 MHz and the phase margin from 60.38° to 60.37°, because with fewer points ngspice interpolates between points that are further apart.</p>
+<p><strong>Only that command changes.</strong> The rest of the testbench's block (<code>meas</code>, <code>let</code>, <code>print</code>, <code>write</code>...) runs as it is written, and the schematic is not modified: the change belongs to this setup. Another setup of the same testbench can have other numbers.</p>
+<div class="fl-note">A measurement still needs its analysis to reach it. <code>tb_opamp_tran</code> measures a rising and a falling edge: a longer <em>Stop time</em> changes nothing, but if the simulation stops before the falling edge, that slew rate has no value.</div>
+
+<h3>3. Add an analysis</h3>
+<p>The buttons after <em>Add</em> open an empty form:</p>
 <table>
 <tr><th>Button</th><th>Analysis</th><th>Its form</th></tr>
 <tr><td><em>op</em></td><td>Operating point</td><td>nothing to fill in</td></tr>
@@ -15,30 +22,53 @@
 <tr><td><em>tran</em></td><td>Transient</td><td>step, stop time; optionally when to start saving, the largest internal step, initial conditions</td></tr>
 <tr><td><em>noise</em></td><td>Noise</td><td>the output (<code>v(out)</code> or <code>v(out,ref)</code>), the input source, and the frequency sweep</td></tr>
 </table>
-<p><em>Enable / disable</em> keeps an analysis in the list without running it; <em>Up</em> and <em>Down</em> change the order (it is the order of the plots: <code>op1</code>, <code>ac1</code>...). <em>Show ngspice commands</em> shows the block FOSSEDAlab writes, with your outputs' measurements at the end. For this setup:</p>
+<p>This testbench does not measure noise. Press <em>noise</em>: the form is already filled in, with <code>v(out)</code> as the output and <code>vin</code> as the input source. Press <em>OK</em>.</p>
+<figure><img src="{{img}}/ana_noise_form.png" alt="The noise form"><figcaption>The noise analysis, from 1 Hz to 100 MHz.</figcaption></figure>
+<figure><img src="{{img}}/ana_changed.png" alt="The list with a changed and an added analysis"><figcaption>One analysis as in the testbench, one changed and one added. The line above the list says what runs: the names are those of ngspice's plots (a noise analysis makes two).</figcaption></figure>
+<p>The testbench has no measurement for an analysis you add, so measure it with an output: tab <em>Outputs</em>, <em>Calculator...</em> (chapter 8.1), which now also offers the noise measurements. Choose <em>Input-referred noise at a frequency</em>, at <code>1k</code>, and add it with the name <code>vn1k</code>. Then <em>Run nominal</em>:</p>
+<figure><img src="{{img}}/ana_results.png" alt="Results with the added output"><figcaption>The setup's outputs as before, and the new one: 345.5 nV/√Hz at 1 kHz.</figcaption></figure>
+<p>Corners, Monte Carlo, sweeps and projects use the setup with its changes. To draw the noise spectrum, write <code>noise1.inoise_spectrum</code> as the waveform in the tab <em>Outputs</em>.</p>
+
+<h3>4. What runs, and how to go back</h3>
+<p><em>Show ngspice commands</em> shows the block that runs. For this setup, before the outputs' own measurements:</p>
 <pre class="fl-nocopy"><code>.control
-* --- analyses set up in the FOSSEDAlab Simulation Environment ---
 save all
 op
+let vos = v(out) - v(inp)
+let pdiss = -v(vdd) * i(vvdd)
+print vos
+print pdiss
 write tb_opamp_ac.raw
 set appendwrite
-ac dec 50 1 10G
+* (changed by FOSSEDAlab) ac dec 50 1 10G
+ac dec 20 1 10G
+let gain = vdb(out)
+let phase = 180/PI*cph(out)
+meas ac a0 find gain at=10
+meas ac ugf when gain=0
+meas ac phu find phase when gain=0
+let pm = phu + 180
+print pm
 write tb_opamp_ac.raw
+set fl_plot = $curplot
+* --- added in the FOSSEDAlab Simulation Environment ---
+noise v(out) vin dec 20 1 100meg
+set appendwrite
+write tb_opamp_ac.raw
+setplot $fl_plot
 .endc</code></pre>
-<p>Every analysis is written to the same <code>.raw</code> file, so <em>Waveforms of last run</em> shows all of them after <em>Run nominal</em>.</p>
-
-<h3>2. Measure with Outputs</h3>
-<p>With the block replaced, what it measured with <code>meas</code>, <code>let</code> and <code>print</code> (the DC gain <code>a0</code>, the <code>ugf</code>, the <code>pm</code>...) no longer runs. Measure them as outputs instead: tab <em>Outputs</em>, <em>Calculator...</em> (chapter 8.1), which now offers the measurements of the analyses in the list. Three outputs are enough here:</p>
+<p>The old AC command stays as a comment. The noise analysis goes after everything the testbench does, and the two <code>fl_plot</code> lines go back to the testbench's results, so the other outputs do not notice it.</p>
 <ul>
-<li><code>a0</code>: <em>Gain at a frequency</em>, <code>v(out)</code> at 10 Hz;</li>
-<li><code>ugf</code>: <em>Unity-gain frequency</em> of <code>v(out)</code>;</li>
-<li><code>pm</code>: <em>Phase margin</em> of <code>v(out)</code>.</li>
+<li><em>Enable / disable</em>: a disabled analysis stays in the list without running. The testbench's measurements that use it do not run either.</li>
+<li><em>Delete</em> removes an analysis you added. One of the testbench is only disabled: it is written in the schematic.</li>
+<li><em>Up</em> and <em>Down</em> order the ones you added. The testbench's always run first, in its own order.</li>
+<li><em>Undo changes to the testbench's</em> puts the testbench's analyses back as it has them. The ones you added stay.</li>
+<li>If you edit the testbench's schematic later, the analyses you did not change follow it.</li>
 </ul>
-<p><em>Run nominal</em> gives what the testbench gave: 57.61 dB and 16.17 MHz, and a phase margin of 60.41° (the calculator's definition, 0.03° above the testbench's own: chapter 8.1). Corners, Monte Carlo, sweeps and projects use the forms exactly as they used the block.</p>
-<div class="fl-note">Analyses as forms or a <code>.control</code> block in the schematic: both are fine, and a setup uses one or the other. The forms are quicker to change and to read, and can be different in each setup of the same testbench (a long transient in one, a short one in another). The block can do anything ngspice can (loops, <code>alter</code>, several plots of the same analysis...). <em>Import from testbench</em> goes from the block to the forms; deleting every analysis goes back to the block.</div>
+<div class="fl-note">The <code>.control</code> block can do anything ngspice can: loops, <code>alter</code>, several plots of the same analysis... All of that keeps running. An analysis the forms cannot hold (a design variable as a limit, <code>pz</code>, <code>sens</code>...) is shown as <em>Other</em>, with its command as text.</div>
 
-<h3>3. A parametric sweep</h3>
-<p>How much bias current does the op-amp need to keep its unity-gain frequency above the 15 MHz specification, and does it still do so when hot? Corners answer for a few fixed cases; a <strong>parametric sweep</strong> answers for a range. It needs no analyses of its own: it uses the setup's (forms or block). Go back to the default setup (or make another named one, here <code>sweep</code>) and open the tab <em>Parametric sweep</em>.</p>
+<h3>5. A parametric sweep</h3>
+<p>How much bias current does the op-amp need to keep its unity-gain frequency above the 15 MHz specification, and does it still do so when hot? Corners answer for a few fixed cases; a <strong>parametric sweep</strong> answers for a range. It needs no analyses of its own: it uses the setup's. Go back to the default setup (or make another named one, here <code>sweep</code>) and open the tab <em>Parametric sweep</em>.</p>
 <ol>
 <li><em>Add</em>. <em>Variable</em>: <code>ibias</code> (the list holds the design variables, and <code>temp</code> for the temperature). <em>Values</em>: <em>From / To, linear, by step</em>, from 4u to 12u, step 2u. The values appear as you type: 4u 6u 8u 10u 12u.</li>
 <li><em>Add</em> again: <code>temp</code>, <em>List of values</em>, <code>-40 27 125</code>.</li>
@@ -56,7 +86,7 @@ write tb_opamp_ac.raw
 </table>
 <figure><img src="{{img}}/sweep_tab.png" alt="The tab Parametric sweep"><figcaption>Two swept variables: 15 runs. Ticking <em>at every enabled corner</em> would run all 15 at each corner of the tab Corners.</figcaption></figure>
 
-<h3>4. Reading the results</h3>
+<h3>6. Reading the results</h3>
 <p>The tab <em>Results</em> has one column per run, titled with its values (<code>4u / -40</code> is <code>ibias</code> = 4 µA at −40 °C), and one row per output, checked against its specification. Click an output to plot it against the <strong>first</strong> swept variable, one curve for every value of the others.</p>
 <figure><img src="{{img}}/sweep_results.png" alt="Sweep results"><figcaption>The unity-gain frequency against the bias current, at three temperatures. The dashed line is the specification (≥ 15 MHz); crosses mark the runs that fail it.</figcaption></figure>
 <p>What it says:</p>
@@ -67,9 +97,9 @@ write tb_opamp_ac.raw
 </ul>
 <p>The numbers are in <code>results.csv</code> (<em>Open results.csv</em>), one row per run, with the swept values as columns, ready for a spreadsheet.</p>
 
-<h3>5. From the command line</h3>
+<h3>7. From the command line</h3>
 <p>The same, without the window (and without changing the saved setup, unless you add <code>--save</code>):</p>
 <pre><code>fossedalab sweep opamp_tut tb_opamp_ac --var ibias=4u:12u:2u --var temp=-40,27,125</code></pre>
-<p><code>--var</code> takes <code>a,b,c</code> (a list), <code>start:stop:step</code>, <code>lin:start:stop:points</code>, <code>dec:start:stop:points-per-decade</code> or <code>log:start:stop:points</code>; <code>--corners</code> runs every point at every enabled corner. And <code>fossedalab analyses opamp_tut tb_opamp_ac --setup forms</code> lists a setup's analyses with the commands they write (<code>--import</code>, <code>--add "tran 1n 6u"</code>, <code>--clear</code>).</p>
+<p><code>--var</code> takes <code>a,b,c</code> (a list), <code>start:stop:step</code>, <code>lin:start:stop:points</code>, <code>dec:start:stop:points-per-decade</code> or <code>log:start:stop:points</code>; <code>--corners</code> runs every point at every enabled corner. And <code>fossedalab analyses opamp_tut tb_opamp_ac --setup forms</code> lists a setup's analyses, says which ones are changed or added, and shows the block that runs. <code>--add "tran 1n 6u"</code> adds one, <code>--import</code> undoes the changes to the testbench's own, and <code>--clear</code> undoes everything.</p>
 
 <div class="fl-note">A sweep is one simulation per combination, run in parallel like corners (as many at a time as <em>Parallel jobs</em> in the tab Monte Carlo). Two variables of 10 values each are 100 runs: start coarse, then zoom in where the curve crosses the specification.</div>

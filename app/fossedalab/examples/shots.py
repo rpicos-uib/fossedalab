@@ -360,8 +360,8 @@ for cell, key, vals, shot in (("tb_opamp_ac", "pm", {}, "calc_pm"),
     se.destroy()
 numbers["calculator"] = calc_numbers
 
-# chapter 8.2: analyses from forms, and a parametric sweep (setup "forms", saved:
-# the reader makes the same one)
+# chapter 8.2: the testbench's analyses changed and one added, and a parametric
+# sweep (setup "forms", saved: the reader makes the same one)
 from fossedalab import analyses as an, calculator as calc  # noqa: E402
 from fossedalab.gui import simenv_window as sw  # noqa: E402
 
@@ -381,31 +381,45 @@ def in_dialog(cls, name, fill=lambda d: None):
     cls.wait_window = patched
 
 
+def nominal(win) -> dict:
+    """Run nominal in the window; the values."""
+
+    win.run("nominal")
+    t0 = time.time()
+    while win.busy and time.time() - t0 < 900:
+        pump(root, 0.5)
+    return dict(win.last.results[0].values)
+
+
 forms = simenv.Setup.load(ws, LIB, "tb_opamp_ac")
-forms.analyses, forms.sweep, forms.wave = [], an.Sweep(), ""
+forms.analyses, forms.sweep = [], an.Sweep()
 forms.save(ws, LIB, "tb_opamp_ac", "forms")
 se = SimEnvWindow(root, ws, LIB, "tb_opamp_ac", "forms")
 se.geometry("1180x880+0+0")
 se.select_tab("Analyses")
-grab_tk(se, "ana_empty", root)
-se.setup.analyses = an.from_testbench(se._schematic_text())[0]      # = Import from testbench
-se._fill_analyses()
 se.ana_tree.selection_set("1")
 grab_tk(se, "ana_list", root)
-in_dialog(sw.AnalysisDialog, "ana_ac_form")
+sweep_numbers = {"forms_before": nominal(se)}
+# the testbench's AC analysis, with fewer points
+in_dialog(sw.AnalysisDialog, "ana_ac_form", lambda d: (d.vars["points"].set("20"), pump(root, 0.3)))
+se.select_tab("Analyses")
+se.ana_tree.selection_set("1")
 se.ana_edit()
-plots = se.setup.plots()
-M = calc.MEASURES
-se.setup.outputs = [simenv.Output(n, lbl, lo, None, sc, u, ";".join(M[k].code(n, v, plots)))
-                    for n, lbl, k, v, lo, sc, u in (
-                        ("a0", "DC gain", "gain_at", {"sig": "v(out)", "f": "10"}, K.a0_min, 1, "dB"),
-                        ("ugf", "Unity-gain frequency", "ugf", {"sig": "v(out)"}, 10, 1e-6, "MHz"),
-                        ("pm", "Phase margin", "pm", {"sig": "v(out)"}, 55, 1, "°"))]
+sweep_numbers["forms_20_points"] = nominal(se)
+# a noise analysis added, measured with the calculator's code
+in_dialog(sw.AnalysisDialog, "ana_noise_form")
+se.select_tab("Analyses")
+se.ana_add("noise")
+grab_tk(se, "ana_changed", root)
+noise_in = calc.MEASURES["noise_in"]
+se.setup.outputs.append(simenv.Output(
+    "vn1k", "Input noise, 1 kHz", None, None, noise_in.scale, noise_in.unit,
+    ";".join(noise_in.code("vn1k", {"f": "1k"}, se.setup.plots(se._schematic_text())))))
 se._fill_outputs()
-se.save(quiet=True)
-rs_forms = simenv.run_nominal(ws, LIB, "tb_opamp_ac", se.setup, echo=quiet)
-sweep_numbers = {"forms_nominal": rs_forms.results[0].values,
-                 "commands": an.control_block(se.setup.analyses, "tb_opamp_ac.raw")}
+sweep_numbers["forms_with_noise"] = nominal(se)
+se.res_tree.selection_set("vn1k")
+grab_tk(se, "ana_results", root)
+sweep_numbers["commands"] = an.apply(an.control_text(se._schematic_text()), se.setup.analyses, "tb_opamp_ac.raw")
 se.destroy()
 
 # the sweep runs with the default setup's outputs (the testbench's own meas)
