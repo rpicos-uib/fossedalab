@@ -80,16 +80,21 @@ win.geometry("1200x860+0+0")
 pump(root, 1)
 tabs = [win.nb.tab(t, "text") for t in win.nb.tabs()]
 check("tabs Analyses and Parametric sweep", tabs[0] == "Analyses" and "Parametric sweep" in tabs)
-check("no analyses: testbench's own block", "own .control block runs (op1, ac1)" in win.ana_state.cget("text"))
-shot("01_analyses_empty")
+cmds = lambda: [a.command() for a in win.setup.analyses]  # noqa: E731
+check("the testbench's analyses are in the list", cmds() == ["op", "ac dec 50 1 10G"]
+      and "As in the testbench (op1, ac1)" in win.ana_state.cget("text"))
+check("with what they measure", "ugf" in win.ana_tree.set("1", "measures") and "vos" in win.ana_tree.set("0", "measures"))
+shot("01_analyses_testbench")
 
-# an AC analysis from the form
+# change the testbench's AC analysis in its form
 def fill_ac(d):
     d.vars["points"].set("20")
     d.vars["fstop"].set("1G")
 in_dialog(sw.AnalysisDialog, fill_ac, "02_ac_form")
-win.ana_add("ac")
-check("ac added from the form", [a.command() for a in win.setup.analyses] == ["ac dec 20 1 1G"])
+win.ana_tree.selection_set("1")
+win.ana_edit()
+check("ac changed from the form", cmds() == ["op", "ac dec 20 1 1G"]
+      and win.ana_tree.set("1", "from") == "changed; was ac dec 50 1 10G")
 
 # a wrong value is refused, with its reason shown
 def fill_bad(d):
@@ -98,17 +103,40 @@ def fill_bad(d):
     check("form refuses fstart=0 for dec", errs and "above 0" in errs[0])
     d.vars["fstart"].set("1")
 in_dialog(sw.AnalysisDialog, fill_bad, "03_ac_form_error")
-win.ana_edit() if win.ana_tree.selection() else None
+win.ana_tree.selection_set("1")
+win.ana_edit()
 
-# op first: add, then move up
+# add two, change their order, delete them; a testbench one is only disabled
+in_dialog(sw.AnalysisDialog, lambda d: None, "04_tran_form")
+win.ana_add("tran")
 in_dialog(sw.AnalysisDialog, lambda d: None, "04_op_form")
 win.ana_add("op")
-win.ana_tree.selection_set("1")
-win._move(win.setup.analyses, win.ana_tree, -1, win._fill_analyses)
-check("order op, ac", [a.kind for a in win.setup.analyses] == ["op", "ac"])
+win.ana_tree.selection_set("3")
+win.ana_move(-1)
+check("added ones move", [a.kind for a in win.setup.analyses] == ["op", "ac", "op", "tran"])
+win.ana_tree.selection_set("2")
+win.ana_move(-1)
+check("but not above the testbench's", [a.kind for a in win.setup.analyses] == ["op", "ac", "op", "tran"])
+shot("05_analyses_added")
+for i in ("3", "2", "0"):
+    win.ana_tree.selection_set(i)
+    win.ana_del()
+check("delete: added ones go, the testbench's is disabled",
+      [(a.kind, a.enabled) for a in win.setup.analyses] == [("op", False), ("ac", True)])
+win.ana_tree.selection_set("0")
+win.ana_toggle()
 check("plots op1, ac1", win.setup.plots() == ["op1", "ac1"])
 
-# outputs as expressions (the testbench's meas no longer runs)
+# the testbench's own measurements, with the changed analysis
+win.run("nominal")
+t0 = time.time()
+while win.busy and time.time() - t0 < 300:
+    pump(root, 0.3)
+v = win.last.results[0].values if win.last else {}
+check("changed analysis: the testbench's measurements still run",
+      {"vos", "a0", "ugf", "pm"} <= set(v) and abs(v["a0"] - 57.61) < 0.01)
+
+# outputs as expressions (besides the testbench's meas)
 from fossedalab import calculator as calc
 M = calc.MEASURES
 win.setup.outputs = [simenv.Output(n, expr=";".join(M[k].code(n, v, win.setup.plots())), scale=sc, unit=u,

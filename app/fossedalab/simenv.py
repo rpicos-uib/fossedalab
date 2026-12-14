@@ -189,7 +189,8 @@ class Setup:
     wave_logy: bool = False      # e.g. a noise spectrum
     # which view of each cell to simulate: {"lib/cell": {"view": ..., "params": {...}}}
     views: dict[str, dict] = field(default_factory=dict)
-    # Analyses set up from forms (analyses.py); empty: the testbench's own .control block
+    # The testbench's own analyses, with the changes made here, and the added ones
+    # (analyses.py); empty: as the testbench has them
     analyses: list[an.Analysis] = field(default_factory=list)
     wave_plot: str = ""          # the plot the waveform is taken from (ac1, tran1...); "": the last
     sweep: an.Sweep = field(default_factory=an.Sweep)
@@ -232,13 +233,16 @@ class Setup:
         )
 
     def plots(self, schematic_text: str = "") -> list[str]:
-        """The ngspice plots a run makes, in order: from the analyses set up
-        here, or else from the testbench's own .control block."""
+        """The ngspice plots a run makes, in order: the testbench's analyses
+        with the changes of this setup."""
 
-        if self.analyses:
-            return an.plots(self.analyses)
-        from .calculator import analyses as tb_analyses
-        return tb_analyses(schematic_text)
+        return an.plots(an.sync(self.analyses, schematic_text) if schematic_text else self.analyses)
+
+    def schematic_text(self, ws: Workspace, lib: str, cell: str) -> str:
+        sch = ws.view_path(lib, cell, "schematic")
+        if self.schematic:
+            sch = ws.cell_dir(lib, cell) / self.schematic
+        return sch.read_text(errors="replace") if sch.is_file() else ""
 
     def bindings(self) -> dict[str, views.Binding]:
         return {k: views.Binding.from_json(v) for k, v in self.views.items()}
@@ -271,7 +275,8 @@ class Setup:
         d = asdict(self)
         d.pop("name")
         d["corners"] = [c.to_json() for c in self.corners]
-        d["analyses"] = [a.to_json() for a in self.analyses]
+        # (as the testbench has them: nothing to keep, they are read from it)
+        d["analyses"] = [a.to_json() for a in self.analyses] if an.changed(self.analyses) else []
         d["sweep"] = self.sweep.to_json()
         p.write_text(json.dumps(d, indent=2) + "\n")
         return p
@@ -595,12 +600,13 @@ def base_netlist(ws: Workspace, lib: str, cell: str, setup: Setup, out_dir: Path
         text = views.apply(ws, add_missing_variables(text, setup.variables), b, out_dir, echo)
         net.write_text(text)
     if setup.analyses:
-        bad = [e for a in setup.analyses if a.enabled for e in a.errors()]
+        items = an.sync(setup.analyses, text)
+        bad = [e for a in items if a.enabled and a.edited() for e in a.errors()]
         if bad:
             raise flows.FlowError("; ".join(bad))
-        if not any(a.enabled for a in setup.analyses):
+        if items and not any(a.enabled for a in items):
             raise flows.FlowError("no analysis is enabled (tab Analyses)")
-        text = an.replace_control(text, setup.analyses, f"{cell}.raw")
+        text = an.apply(text, items, f"{cell}.raw")
         net.write_text(text)
     # graphs and interactive commands make no sense in batch runs
     # (setplot NAME only selects a plot: it stays; a bare setplot is a menu)

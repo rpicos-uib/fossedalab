@@ -30,8 +30,8 @@ class CalculatorWindow(tk.Toplevel):
         self.geometry("1180x800")
         self.transient(master)
         self.plots, self.volts, self.amps = calc.testbench_info(ws.view_path(lib, cell, "schematic"))
-        if setup.analyses:      # analyses set up in the Simulation Environment replace the testbench's
-            self.plots = setup.plots()
+        if setup.analyses:      # with the changes made in the Simulation Environment
+            self.plots = setup.plots(setup.schematic_text(ws, lib, cell))
         self.measure: calc.Measure | None = None
         self.vars: dict[str, tk.StringVar] = {}
         self.q: queue.Queue = queue.Queue()

@@ -354,35 +354,31 @@ def cmd_analyses(ws: Workspace, args) -> int:
 
     lib, cell = _target(ws, args)
     setup = simenv.Setup.load(ws, lib, cell, args.setup or "")
-    changed = False
+    tb = setup.schematic_text(ws, lib, cell)
     if args.clear:
-        setup.analyses, changed = [], True
-    if args.import_tb:
-        sch = ws.view_path(lib, cell, "schematic")
-        found, skipped = an.from_testbench(sch.read_text(errors="replace") if sch.is_file() else "")
-        setup.analyses += found
-        changed = True
-        print(f"imported {len(found)} analyses from the testbench"
-              + (f"; not understood: {'; '.join(skipped)}" if skipped else ""))
+        setup.analyses = []
+    setup.analyses = an.sync(setup.analyses, tb)
+    if args.import_tb:          # the testbench's own ones as it has them; added ones stay
+        setup.analyses = an.from_testbench(tb) + [a for a in setup.analyses if not a.tb]
     for cmd in args.add or []:
         a = an.parse_command(cmd)
         if a is None:
             sys.exit(f"fossedalab: '{cmd}' is not an analysis (op, dc, ac, tran or noise with all its numbers)")
         setup.analyses.append(a)
-        changed = True
     for a in setup.analyses:
-        for e in a.errors():
+        for e in a.errors() if a.edited() else []:
             print(f"warning: {e}")
-    if changed:
+    if args.clear or args.import_tb or args.add:
         if ws.readonly:
             sys.exit("fossedalab: read-only workspace: the setup is not saved")
         print(f"saved: {setup.save(ws, lib, cell)}")
     if not setup.analyses:
-        print(f"{lib}/{cell}: no analyses set up: the testbench's own .control block runs")
+        print(f"{lib}/{cell}: the testbench has no analyses and none is added")
         return 0
     for i, a in enumerate(setup.analyses, 1):
-        print(f"{i}. [{'x' if a.enabled else ' '}] {an.SPEC[a.kind][0]:20s} {a.summary()}")
-    print("\n" + an.control_block(setup.analyses, f"{cell}.raw"), end="")
+        what = "added" if not a.tb else f"testbench: {a.tb}" if a.edited() else "testbench"
+        print(f"{i}. [{'x' if a.enabled else ' '}] {an.SPEC[a.kind][0]:20s} {a.summary()}  ({what})")
+    print("\n" + an.apply(an.control_text(tb), setup.analyses, f"{cell}.raw"), end="")
     return 0
 
 
@@ -721,9 +717,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--add", action="append", metavar="COMMAND",
                    help="add one, as ngspice writes it: 'ac dec 50 1 1G', 'tran 1n 10u', 'dc V1 0 1.2 0.01'")
     s.add_argument("--import", dest="import_tb", action="store_true",
-                   help="take the analyses written in the testbench's .control block")
+                   help="undo the changes to the testbench's own analyses")
     s.add_argument("--clear", action="store_true",
-                   help="remove them all (the testbench's own .control block runs again)")
+                   help="remove every change and every added analysis")
     s.set_defaults(func=cmd_analyses)
     s = sub.add_parser("sweep", help="parametric sweep: run the testbench for every value of design "
                                      "variables (or temp)")

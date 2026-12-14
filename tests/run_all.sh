@@ -109,6 +109,7 @@ grep -q '^ *1.2 *-40 *58.98' \$W/sw.txt && echo 'PASS sweep (6 points, values as
 cp \$W/libs/opamp_tut/tb_opamp_ac/tb_opamp_ac.simenv.json \$W/libs/opamp_tut/tb_opamp_ac/tb_opamp_ac.cli.simenv.json
 python3 -m fossedalab -w \$W analyses opamp_tut tb_opamp_ac --setup cli --import > \$W/an.txt
 grep -q '^ac dec 50 1 10G' \$W/an.txt && echo 'PASS analyses imported from the testbench'
+python3 $HERE/test_testbench_analyses.py \$W > \$W/tba.txt || { grep -E '^FAIL|FAILED' \$W/tba.txt; exit 1; }; echo 'PASS changed analyses keep the testbench measurements'
 exec 3>$TMP/display4; Xvfb -displayfd 3 -screen 0 1400x900x24 -nolisten tcp >/dev/null 2>&1 & XP=\$!
 sleep 2; rc=0; DISPLAY=:\$(cat $TMP/display4) python3 $HERE/test_simenv_helper.py \$W $TMP/helper_shots > $TMP/helper.txt 2>&1 || rc=1
 kill \$XP; grep -E '^(FAIL|ALL PASS)|FAILED' $TMP/helper.txt; exit \$rc" || { echo "FAIL analyses and sweeps"; fail=1; }

@@ -162,7 +162,7 @@ class AnalysisDialog(tk.Toplevel):
         title, what, params = an.SPEC[a.kind]
         self.title(f"Analysis: {title}")
         self.transient(master)
-        self.kind = a.kind
+        self.kind, self.tb = a.kind, a.tb
         self.result: an.Analysis | None = None
         self.vars: dict[str, tk.Variable] = {}
         body = ttk.Frame(self, padding=12)
@@ -217,7 +217,7 @@ class AnalysisDialog(tk.Toplevel):
         for k, v in self.vars.items():
             val = v.get()
             params[k] = ("true" if val else "") if isinstance(val, bool) else str(val).strip()
-        return an.Analysis(self.kind, bool(self.enabled.get()), {k: v for k, v in params.items() if v})
+        return an.Analysis(self.kind, bool(self.enabled.get()), {k: v for k, v in params.items() if v}, self.tb)
 
     def _preview(self) -> None:
         a = self._current()
@@ -361,12 +361,15 @@ class SimEnvWindow(tk.Toplevel):
         self.nb.add(f, text="Analyses")
         ttk.Label(f, style="Muted.TLabel", wraplength=1000, text=(
             "What to simulate, filled in as forms: operating point, DC sweep, AC, transient, noise. "
-            "When this list has analyses, FOSSEDAlab writes the testbench's ngspice commands from it, "
-            "and the .control block drawn in the schematic is not used: measure with Outputs (and the "
-            "Calculator). Empty list: the testbench's own .control block runs, as before.")).pack(anchor="w")
+            "The list starts with the testbench's own analyses. Changing one changes only its numbers: "
+            "everything the testbench measures with it (last column) still runs. The schematic is not "
+            "modified. A disabled analysis does not run, and neither do its measurements. The ones you "
+            "add run after the testbench's: measure them with Outputs (and the Calculator).")).pack(anchor="w")
         self.ana_state = ttk.Label(f, style="Head.TLabel")
         self.ana_state.pack(anchor="w", pady=(6, 0))
-        self.ana_tree = self._tree(f, ("type", "settings"), ("", "Analysis", "Settings"), (60, 180, 640))
+        self.ana_tree = self._tree(f, ("type", "settings", "from", "measures"),
+                                   ("", "Analysis", "Settings", "Where from", "The testbench measures"),
+                                   (40, 150, 330, 210, 330))
         self.ana_tree.column("#0", anchor="center")
         bar = ttk.Frame(f)
         bar.pack(fill="x")
@@ -376,12 +379,12 @@ class SimEnvWindow(tk.Toplevel):
         ttk.Separator(bar, orient="vertical").pack(side="left", fill="y", padx=8)
         for text, cmd in (("Edit", self.ana_edit), ("Enable / disable", self.ana_toggle),
                           ("Delete", self.ana_del),
-                          ("Up", lambda: self._move(self.setup.analyses, self.ana_tree, -1, self._fill_analyses)),
-                          ("Down", lambda: self._move(self.setup.analyses, self.ana_tree, 1, self._fill_analyses))):
+                          ("Up", lambda: self.ana_move(-1)),
+                          ("Down", lambda: self.ana_move(1))):
             ttk.Button(bar, text=text, command=cmd).pack(side="left", padx=(0, 6))
         bar = ttk.Frame(f)
         bar.pack(fill="x", pady=(6, 0))
-        ttk.Button(bar, text="Import from testbench", command=self.ana_import).pack(side="left", padx=(0, 6))
+        ttk.Button(bar, text="Undo changes to the testbench's", command=self.ana_restore).pack(side="left", padx=(0, 6))
         ttk.Button(bar, text="Show ngspice commands", command=self.ana_show).pack(side="left", padx=(0, 6))
         ttk.Button(bar, text="Waveforms of last run", command=self.open_raw).pack(side="left", padx=(0, 6))
         self.ana_tree.bind("<Double-1>", lambda e: self.ana_edit())
@@ -787,25 +790,31 @@ class SimEnvWindow(tk.Toplevel):
     # --- analyses -----------------------------------------------------------------------
 
     def _schematic_text(self) -> str:
-        sch = self.ws.view_path(self.lib, self.cell, "schematic")
-        if self.setup.schematic:
-            sch = self.ws.cell_dir(self.lib, self.cell) / self.setup.schematic
-        return sch.read_text(errors="replace") if sch.is_file() else ""
+        return self.setup.schematic_text(self.ws, self.lib, self.cell)
 
     def _fill_analyses(self) -> None:
+        """The testbench's analyses (read again: the schematic may have
+        changed) with this setup's changes, and the added ones."""
+
+        tb = self._schematic_text()
+        self.setup.analyses = an.sync(self.setup.analyses, tb)
+        measures = [", ".join(s.measures) for s in an.sites(tb)]
         t = self.ana_tree
         t.delete(*t.get_children())
         for i, a in enumerate(self.setup.analyses):
             t.insert("", "end", iid=str(i), text="✔" if a.enabled else "–",
-                     values=(an.SPEC[a.kind][0], a.summary()), tags=() if a.enabled else ("off",))
+                     values=(an.SPEC[a.kind][0], a.summary(),
+                             "added here" if not a.tb else f"changed; was {a.tb}" if a.edited() else "testbench",
+                             measures[i] if a.tb else ""), tags=() if a.enabled else ("off",))
         t.tag_configure("off", foreground=style.MUTED)
-        if self.setup.analyses:
-            self.ana_state.configure(text="Analyses below replace the testbench's .control block.")
+        plots = self.setup.plots(tb)
+        if not self.setup.analyses:
+            state = "The testbench has no analyses: add one below."
+        elif not an.changed(self.setup.analyses):
+            state = f"As in the testbench ({', '.join(plots)})."
         else:
-            tb = calc.analyses(self._schematic_text())
-            self.ana_state.configure(text="No analyses here: the testbench's own .control block runs"
-                                          + (f" ({', '.join(tb)})." if tb else "."))
-        plots = self.setup.plots(self._schematic_text())
+            state = f"Changed from the testbench: runs {', '.join(plots) or 'nothing'}."
+        self.ana_state.configure(text=state)
         if hasattr(self, "wave_plot_box"):
             self.wave_plot_box.configure(values=[""] + plots)
 
@@ -844,34 +853,38 @@ class SimEnvWindow(tk.Toplevel):
 
     def ana_del(self) -> None:
         i = self._sel_index(self.ana_tree)
-        if i is not None:
-            del self.setup.analyses[i]
-            self._fill_analyses()
-
-    def ana_import(self) -> None:
-        found, skipped = an.from_testbench(self._schematic_text())
-        if not found:
-            messagebox.showinfo("FOSSEDAlab", "The testbench's .control block has no analysis to import.",
-                                parent=self)
+        if i is None:
             return
-        msg = (f"Import {len(found)} analyses from the testbench ({', '.join(a.kind for a in found)})?\n\n"
-               "From then on they replace its .control block: what it measures with meas, let and print "
-               "must become Outputs (the Calculator writes them).")
-        if skipped:
-            msg += "\n\nNot understood (left out): " + "; ".join(skipped)
-        if messagebox.askyesno("FOSSEDAlab", msg, parent=self):
-            self.setup.analyses += found
-            self._fill_analyses()
+        if self.setup.analyses[i].tb:       # it is in the schematic: it can only be left out
+            self.setup.analyses[i].enabled = False
+            self._say("this analysis is written in the testbench: disabled instead of deleted")
+        else:
+            del self.setup.analyses[i]
+        self._fill_analyses()
+
+    def ana_move(self, step: int) -> None:
+        """Up / Down, among the added analyses (the testbench's keep its order)."""
+
+        items, i = self.setup.analyses, self._sel_index(self.ana_tree)
+        if i is None or not 0 <= i + step < len(items):
+            return
+        if items[i].tb or items[i + step].tb:
+            self._say("the testbench's analyses run first, in the order it has them")
+            return
+        self._move(items, self.ana_tree, step, self._fill_analyses)
+
+    def ana_restore(self) -> None:
+        """The testbench's analyses as it has them; the added ones stay."""
+
+        self.setup.analyses = (an.from_testbench(self._schematic_text())
+                               + [a for a in self.setup.analyses if not a.tb])
+        self._fill_analyses()
 
     def ana_show(self) -> None:
-        """The .control block the analyses and outputs make, read only."""
+        """The .control block that runs, read only."""
 
         self._read_mc()
-        if self.setup.analyses:
-            text = an.control_block(self.setup.analyses, f"{self.cell}.raw")
-        else:
-            body = re.findall(r"\.control.*?\.endc", self._schematic_text(), re.S | re.I)
-            text = "* the testbench's own block:\n" + "\n".join(body)
+        text = an.apply(an.control_text(self._schematic_text()), self.setup.analyses, f"{self.cell}.raw")
         text = simenv.add_measurements(text, self.setup.outputs, self.setup.wave, self.setup.wave_plot)
         w = tk.Toplevel(self)
         w.title(f"ngspice commands: {self.lib}/{self.cell}")
@@ -1121,6 +1134,7 @@ class SimEnvWindow(tk.Toplevel):
             return
         if not self._read_mc():
             return
+        self._fill_analyses()       # the schematic may have been edited meanwhile
         self.save(quiet=True)
         # closed dialogs leave Tk variables in reference cycles: free them here, not
         # in the worker thread (Tk objects must die in the main thread)

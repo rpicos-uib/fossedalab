@@ -21,6 +21,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
+from . import analyses as an
+
 ANALYSES = {"op": "Operating point", "dc": "DC sweep", "ac": "AC (frequency)",
             "tran": "Transient (time)", "noise": "Noise"}
 
@@ -262,22 +264,11 @@ MEASURES = {m.key: m for m in MEASURES_LIST}
 
 # --- what the testbench offers -------------------------------------------------------------
 
-_ANALYSIS_RE = re.compile(r"^\s*(op|ac|tran|dc|noise)\b", re.M | re.I)
-
-
 def analyses(schematic_text: str) -> list[str]:
-    """The ngspice plots the testbench's .control block makes, in order:
+    """The ngspice plots the testbench makes by itself, in order:
     ['op1', 'ac1'], ['tran1'], ['op1', 'noise1', 'noise2']..."""
 
-    body = "\n".join(re.findall(r"\.control(.*?)\.endc", schematic_text, re.S | re.I))
-    count: dict[str, int] = {}
-    plots = []
-    for m in _ANALYSIS_RE.finditer(body):
-        a = m.group(1).lower()
-        for _ in range(2 if a == "noise" else 1):
-            count[a] = count.get(a, 0) + 1
-            plots.append(f"{a}{count[a]}")
-    return plots
+    return an.plots(an.from_testbench(schematic_text))
 
 
 def signals(schematic_text: str) -> tuple[list[str], list[str]]:
