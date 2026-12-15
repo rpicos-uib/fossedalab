@@ -86,7 +86,8 @@ def choices(ws: Workspace, lib: str, cell: str) -> list[tuple[str, str]]:
 
     out = [(SCHEMATIC, "Schematic (transistors)")]
     if pex_netlist(ws, lib, cell).is_file():
-        out.append((EXTRACTED, "Extracted (post-layout, from PEX)"))
+        src = "LVS" if ws.pdk.pex_from == "lvs" else "PEX"
+        out.append((EXTRACTED, f"Extracted (post-layout, from {src})"))
     for p in va_files(ws, lib, cell):
         out.append((va_view_name(cell, p), f"Verilog-A model ({p.name})"))
     return out

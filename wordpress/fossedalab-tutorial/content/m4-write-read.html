@@ -1,0 +1,59 @@
+<p>To store a 1 in a cell, it gets a write voltage V<sub>w</sub>, large enough to turn it ON. To read it, a small V<sub>r</sub> that does not disturb it, and the current tells the state. In a crossbar every line touches n cells, so the other cells on the selected lines get a voltage too. The <strong>V/2 scheme</strong> keeps that to half the write voltage.</p>
+
+<h3>1. The scheme</h3>
+<p>To write cell (1,1):</p>
+<ul>
+<li>BE1 at V<sub>w</sub>, TE1 at 0: cell (1,1) sees V<sub>w</sub>.</li>
+<li>Every other line at V<sub>w</sub>/2. Cells in row 1 or column 1 see V<sub>w</sub>/2: they are <strong>half selected</strong>. The other cells see 0.</li>
+</ul>
+<p>Then read row by row: row i at V<sub>r</sub>, the other rows and every column at 0. The current into TEj is the current of cell (i,&nbsp;j).</p>
+
+<h3>2. The testbench</h3>
+<ol>
+<li>Right-click <code>crossbar4x4</code> &gt; <em>New testbench for this cell...</em>, <code>tb_crossbar4x4_wr</code>.</li>
+<li>Eight <code>vsource</code>: VBE1 to VBE4 on the rows, VTE1 to VTE4 on the columns. The write lasts 0.9&nbsp;s; then each row is read for 0.5&nbsp;s. With 1&nbsp;µs edges:
+<pre><code>VBE1  PWL(0 {vw} 0.9 {vw} 0.900001 {vr} 1.4 {vr} 1.400001 0)
+VBE2  PWL(0 {vw/2} 0.9 {vw/2} 0.900001 0 1.4 0 1.400001 {vr} 1.9 {vr} 1.900001 0)
+VBE3  (the same, read from 1.9 to 2.4 s)       VBE4  (from 2.4 to 2.9 s)
+VTE1  0
+VTE2, VTE3, VTE4  PWL(0 {vw/2} 0.9 {vw/2} 0.900001 0)</code></pre></li>
+<li>The control block measures four cells, each in the middle of its row's read:
+<pre><code>.param vw=1.0 vr=0.05
+.param temp=27
+.control
+save all
+tran 0.2m 2.9
+write tb_crossbar4x4_wr.raw
+meas tran i11 find i(VTE1) at=1.15
+meas tran i12 find i(VTE2) at=1.15
+meas tran i21 find i(VTE1) at=1.65
+meas tran i22 find i(VTE2) at=1.65
+let margin = i11 / i12
+print margin
+.endc</code></pre></li>
+</ol>
+<figure><img src="{{img}}/mem_xschem_tb_wr.png" alt="The write and read testbench"><figcaption>The testbench, and the currents of column 1 and column 2 during the reads.</figcaption></figure>
+
+<h3>3. The results</h3>
+<table>
+<tr><th>Cell</th><th>During the write</th><th>Read current (TT)</th></tr>
+<tr><td>(1,1)</td><td>written: V<sub>w</sub> = 1&nbsp;V</td><td>{{v:wr_i11}}&nbsp;µA</td></tr>
+<tr><td>(1,2)</td><td>half selected: 0.5&nbsp;V</td><td>{{v:wr_i12}}&nbsp;µA</td></tr>
+<tr><td>(2,1)</td><td>half selected: 0.5&nbsp;V</td><td>{{v:wr_i21}}&nbsp;µA</td></tr>
+<tr><td>(2,2)</td><td>left alone: 0&nbsp;V</td><td>{{v:wr_i22}}&nbsp;µA</td></tr>
+</table>
+<p>Cell (1,1) is fully ON: 50&nbsp;mV across 100&nbsp;Ω. Cell (2,2) still has its starting state (x&nbsp;=&nbsp;0.1, 14.4&nbsp;kΩ). The half-selected cells moved a little towards ON: the V/2 scheme limits the disturbance but does not remove it. The <strong>read margin</strong> compares the written cell with the worst cell that should read 0, a half-selected one: i11/i12 = {{v:wr_margin}}.</p>
+
+<h3>4. In the Simulation Environment</h3>
+<ol>
+<li><em>Design variables</em> (<em>Read from schematic</em>): <code>vw</code> and <code>vr</code>.
+<figure><img src="{{img}}/mem_ade_variables.png" alt="Design variables"><figcaption>The design variables: the write and read voltages.</figcaption></figure></li>
+<li><em>Outputs</em>: i11, i12, i21, i22 in µA (scale 1e6), and the margin, with a minimum of 10.
+<figure><img src="{{img}}/mem_ade_outputs.png" alt="Outputs"><figcaption>The outputs, and the margin's specification.</figcaption></figure></li>
+<li><em>Corners</em>: TT, FF and SS at 27&nbsp;°C. Run them.
+<figure><img src="{{img}}/mem_ade_corners.png" alt="Corners"><figcaption>The corners: the PDK's three model sections.</figcaption></figure>
+<figure><img src="{{img}}/mem_ade_results.png" alt="Corner results"><figcaption>The corners: the currents scale with the resistances, the margin does not move.</figcaption></figure></li>
+</ol>
+<p>FF reads {{v:wr_i11_ff}}&nbsp;µA from cell (1,1), SS {{v:wr_i11_ss}}&nbsp;µA; the margin is {{v:wr_margin_ff}} and {{v:wr_margin_ss}}. Every corner moves R<sub>ON</sub> and R<sub>OFF</sub> by the same 20&nbsp;%, so the ratio stays. A real process would not be so kind.</p>
+<figure><img src="{{img}}/mem_tb_crossbar4x4_wr_corners_waves.png" alt="The current of column 1 at the three corners"><figcaption>The current into TE1 (in A) at the three corners. During the write the current grows slowly, then cell (1,1) switches fully ON at about 0.65&nbsp;s and the current jumps to about 10&nbsp;mA (1&nbsp;V across 100&nbsp;Ω). From 0.9&nbsp;s the reads: row 1 (the written cell), then rows 2 to 4, too small to see here.</figcaption></figure>
+<div class="fl-note">Try it: raise <code>vw</code> to 1.4&nbsp;V. The half-selected cells now get 0.7&nbsp;V: cell (1,2) reads {{v:wr_i12_vw14}}&nbsp;µA instead of {{v:wr_i12}}&nbsp;µA, and the margin is {{v:wr_margin_vw14}}. How far can V<sub>w</sub> go before the margin falls below 10?</div>

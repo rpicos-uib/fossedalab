@@ -1,0 +1,32 @@
+<p>The layout of a crossbar is three layers and nothing else: the bottom electrodes, the oxide where they cross the top electrodes, and the top electrodes. You draw the 2&nbsp;×&nbsp;2, then check it with the PDK's rules (DRC) and against its schematic (LVS). The 4&nbsp;×&nbsp;4 is the same, twice as big.</p>
+
+<h3>1. The layers and rules</h3>
+<table>
+<tr><th>Layer</th><th>GDS</th><th>What</th><th>Rule</th></tr>
+<tr><td>BE_Au</td><td>10/0</td><td>bottom electrodes (rows)</td><td>BE.W.1: width ≥ 0.2&nbsp;µm</td></tr>
+<tr><td>MEM_TiO2</td><td>11/0</td><td>switching oxide, at each crossing</td><td>MEM1.W.1: width ≥ 0.1&nbsp;µm</td></tr>
+<tr><td>TE_Au</td><td>20/0</td><td>top electrodes (columns)</td><td>TE.S.1: spacing ≥ 0.15&nbsp;µm</td></tr>
+</table>
+<p>A memristor is where BE_Au, MEM_TiO2 and TE_Au overlap. LVS finds each one there and names its ends: A on the BE, B on the TE.</p>
+
+<h3>2. Draw the 2&nbsp;×&nbsp;2</h3>
+<ol>
+<li>Select <code>crossbar2x2</code> and press <em>Layout</em>. The first time FOSSEDAlab asks to create the view: an empty <code>crossbar2x2.gds</code> with the top cell <code>crossbar2x2</code>. KLayout opens in editing mode with the PDK's layers.</li>
+<li>BE_Au: two rows, 9&nbsp;µm × 1&nbsp;µm, at y = 2 and y = 6 (<kbd>B</kbd>, the box tool).</li>
+<li>TE_Au: two columns, 1&nbsp;µm × 9&nbsp;µm, at x = 2 and x = 6.</li>
+<li>MEM_TiO2: a 1&nbsp;µm square at each of the four crossings.</li>
+<li>Labels (<kbd>T</kbd>, the text tool), on the layer of their line: <code>BE1</code> and <code>BE2</code> on BE_Au (BE1 the lower row), <code>TE1</code> and <code>TE2</code> on TE_Au (TE1 the left column). LVS names the nets from them, so the extracted netlist has the schematic's pins.</li>
+<li>Save.</li>
+</ol>
+<figure><img src="{{img}}/mem_klayout_crossbar2x2.png" alt="The 2 x 2 layout"><figcaption>The 2&nbsp;×&nbsp;2: two rows of BE_Au, two columns of TE_Au, the oxide at the crossings, and the four labels.</figcaption></figure>
+
+<h3>3. DRC and LVS</h3>
+<p>In KLayout <em>FOSSEDAlab &gt; Run DRC</em>, or the <em>DRC</em> button of the Library Manager. Then <em>LVS</em>.</p>
+<figure><img src="{{img}}/mem_flow_drc.png" alt="DRC"><figcaption>DRC of the 4&nbsp;×&nbsp;4: {{v:x_drc}}.</figcaption></figure>
+<figure><img src="{{img}}/mem_flow_lvs.png" alt="LVS"><figcaption>LVS of the 4&nbsp;×&nbsp;4: {{v:x_lvs}}.</figcaption></figure>
+<p>If LVS fails, <em>Open LVS report in KLayout</em> shows the two netlists side by side. The usual causes: an oxide square missing (a memristor less), a label on the wrong layer (a pin without a name), two TE lines touching (two columns shorted).</p>
+
+<h3>4. The 4&nbsp;×&nbsp;4</h3>
+<p>The same pattern with four rows and four columns at a 4&nbsp;µm pitch: copy the 2&nbsp;×&nbsp;2's shapes and stretch the lines, or draw it again. Label BE1 to BE4 from the bottom, TE1 to TE4 from the left.</p>
+<figure><img src="{{img}}/mem_klayout_crossbar4x4.png" alt="The 4 x 4 layout"><figcaption>The 4&nbsp;×&nbsp;4.</figcaption></figure>
+<div class="fl-note">The reference library's layouts are openMemristorPDK's own cells (<code>libs.ref/openmemristorpdk_pr/gds</code>), the solution of this chapter.</div>

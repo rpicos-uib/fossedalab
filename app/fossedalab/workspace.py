@@ -85,6 +85,15 @@ class Library:
     included: bool = False             # from an INCLUDEd file: someone else's library
 
 
+def _from_lvs(path: Path) -> bool:
+    """A post-layout netlist that flows.pex took from LVS (its first line says so)."""
+    try:
+        with open(path, errors="replace") as f:
+            return "post-layout netlist from LVS" in f.readline()
+    except OSError:
+        return False
+
+
 @dataclass
 class View:
     kind: str
@@ -96,6 +105,8 @@ class View:
     def label(self) -> str:
         if self.kind in KIND_BY_NAME:
             return KIND_BY_NAME[self.kind].label
+        if self.kind == "pex" and _from_lvs(self.path):
+            return "Extracted (post-layout, from LVS)"
         return DERIVED_KINDS.get(self.kind, self.kind)
 
 

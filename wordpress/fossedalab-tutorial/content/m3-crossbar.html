@@ -1,0 +1,17 @@
+<p>A crossbar is a grid of lines: n bottom electrodes (rows, BE1 to BEn) and n top electrodes (columns, TE1 to TEn) on top of them. Each crossing is a memristor, so cell (i,&nbsp;j) joins BEi to TEj. It needs no transistor at all, which is why it is so dense; chapter 4 shows its price.</p>
+
+<h3>1. The 2&nbsp;×&nbsp;2</h3>
+<ol>
+<li><em>File &gt; New cell...</em>, <code>crossbar2x2</code>, <em>Schematic</em>.</li>
+<li>Four <code>memristor_tio2_au.sym</code>, named N11, N12, N21 and N22 (row, column), each with <code>model=memristor_tio2_au</code>.</li>
+<li>Labels (<code>lab_pin.sym</code>): N11's BE to <code>BE1</code>, its TE to <code>TE1</code>; N12: BE1, TE2; N21: BE2, TE1; N22: BE2, TE2.</li>
+<li>Pins (<code>iopin.sym</code>): BE1, BE2, TE1, TE2. Their names are the ones the layout's labels will have (chapter 5).</li>
+<li>Save, then <em>FOSSEDAlab &gt; Create/update symbol from pins</em>.</li>
+</ol>
+
+<h3>2. The 4&nbsp;×&nbsp;4</h3>
+<p>The same with 16 memristors, N11 to N44, and eight pins, BE1 to BE4 and TE1 to TE4. Copy and paste a row of four, then change the labels.</p>
+<figure><img src="{{img}}/mem_xschem_crossbar4x4.png" alt="The 4 x 4 crossbar"><figcaption>The 4&nbsp;×&nbsp;4 crossbar: cell (i,&nbsp;j) between BEi and TEj.</figcaption></figure>
+<figure><img src="{{img}}/mem_xschem_crossbar4x4_symbol.png" alt="The crossbar's symbol"><figcaption>Its symbol: the eight lines, as pins on the left.</figcaption></figure>
+<p>The netlist xschem writes has one line per memristor: <code>N11 BE1 TE1 memristor_tio2_au</code>. N is ngspice's letter for a compiled Verilog-A device.</p>
+<figure><img src="{{img}}/mem_lm.png" alt="The Library Manager"><figcaption>The Library Manager with the reference library: the crossbars and their testbenches.</figcaption></figure>

@@ -191,8 +191,9 @@ def wr_control(tb: str, n: int = 4) -> str:
                      for i, j in ((1, 1), (1, 2), (2, 1), (2, 2)))
     return (f"\n.param {_params(WR_VARS)}\n.param temp=27\n.control\nsave all\n"
             f"tran 0.2m {_t(TW + n * TR)}\nwrite {tb}.raw\n{meas}\n"
-            "* the read margin: the written cell against a cell left alone\n"
-            "let margin = i11 / i22\nprint margin\n.endc\n")
+            "* the read margin: the written cell against the worst cell that should read 0,\n"
+            "* a half-selected one (it was disturbed during the write)\n"
+            "let margin = i11 / i12\nprint margin\n.endc\n")
 
 
 def tb_wr_schematic(ws: Workspace, paths, dut: str, tb: str, n: int = 4) -> str:
@@ -220,7 +221,7 @@ def wr_setup() -> Setup:
             Output("i12", "Read current, half selected (1,2)", None, None, 1e6, "uA"),
             Output("i21", "Read current, half selected (2,1)", None, None, 1e6, "uA"),
             Output("i22", "Read current, unselected (2,2)", None, None, 1e6, "uA"),
-            Output("margin", "Read margin i11/i22", 10, None, 1.0, ""),
+            Output("margin", "Read margin i11/i12", 10, None, 1.0, ""),
         ],
         wave="i(VTE1)",
         corners=[Corner(f"{s}_27", True, {fam: s}, 27) for s in ("TT", "FF", "SS")],

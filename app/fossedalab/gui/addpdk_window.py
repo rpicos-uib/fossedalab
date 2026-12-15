@@ -4,7 +4,8 @@
     2 Found        what pdk-detect found, and what to check
     3 Description  the description (TOML), editable; checked as you type
     4 Save, test   save it (for me, or a file for the administrator) and run
-                   the self-test: an inverter through every flow
+                   the self-test: an inverter (or, without transistors, one of
+                   the PDK's reference cells) through every flow
 """
 
 from __future__ import annotations
@@ -227,9 +228,15 @@ class AddPdkWindow(tk.Toplevel):
         row("Layout (KLayout tech)", kl.get("tech", "—"))
         row("DRC", "found" if kl.get("drc") else "—")
         row("LVS", "found" if kl.get("lvs") else "—")
-        row("PEX (magic)", d.get("magic", {}).get("rc", "—"))
+        if d.get("pex", {}).get("from") == "lvs":
+            row("Post-layout netlist", "from LVS (devices and connections, no parasitics)")
+        else:
+            row("PEX (magic)", d.get("magic", {}).get("rc", "—"))
         st = d.get("selftest", {})
-        row("Self-test inverter", f"{st['layout_cell']} at {st['vdd']} V" if st else "—")
+        if st.get("kind") == "devices":
+            row("Self-test cell", f"{st['layout_cell']} ({st['device']['model']}), {st['vdd']} V sine")
+        else:
+            row("Self-test inverter", f"{st['layout_cell']} at {st['vdd']} V" if st else "—")
         self.notes.delete("1.0", "end")
         self.notes.insert("1.0", "\n".join("• " + n for n in self.found.notes) or "Nothing.")
 

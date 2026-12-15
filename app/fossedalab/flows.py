@@ -446,6 +446,9 @@ def pex(ws: Workspace, lib: str, cell: str, cthresh: float = 0.0,
     return res.save()
 
 
+LVS_PEX_HEADER = "* FOSSEDAlab: post-layout netlist from LVS (devices and connections, no parasitics)"
+
+
 def _pex_from_lvs(ws: Workspace, lib: str, cell: str, d: Path, echo: Echo | None) -> FlowResult:
     """PEX for a PDK whose post-layout netlist is LVS's (pdks.Pdk.pex_from): run LVS,
     then keep its extracted netlist where PEX puts its own (views.pex_netlist)."""
@@ -459,8 +462,8 @@ def _pex_from_lvs(ws: Workspace, lib: str, cell: str, d: Path, echo: Echo | None
         res.summary = f"extracted from LVS, which did not pass: {lv.summary}"
         return res.save()
     out = d / f"{cell}_pex.spice"
-    shutil.copyfile(extracted, out)
-    text = out.read_text(errors="replace")
+    text = extracted.read_text(errors="replace")
+    out.write_text(f"{LVS_PEX_HEADER}\n{text}")
     ndev = len(re.findall(r"^[A-Za-z]\S*\s", text, re.M))
     res.status = "pass"
     res.summary = f"extracted {ndev} devices (KLayout's LVS netlist: no parasitics)"

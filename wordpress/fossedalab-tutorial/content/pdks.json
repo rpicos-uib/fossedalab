@@ -1,5 +1,6 @@
 [
   {"pdk": "ihp-sg13g2", "title": "IHP SG13G2"},
   {"pdk": "sky130A", "title": "SkyWater SKY130",
-   "chapters": ["characterisation", "pdks", "reference", "admin"]}
+   "chapters": ["characterisation", "pdks", "reference", "admin"]},
+  {"pdk": "openmemristorpdk", "title": "openMemristorPDK", "track": "memristor"}
 ]

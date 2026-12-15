@@ -1,0 +1,35 @@
+<p>FOSSEDAlab knows a PDK from its <strong>description</strong>, a short text file that says where the PDK keeps its symbols, models, corners and rules. For a PDK it has never seen, <em>Tools &gt; Add a PDK...</em> reads the PDK's folder and writes the description for you. Then a <strong>self-test</strong> runs every tool on the PDK's own data and says what works.</p>
+
+<h3>1. The PDK's folder</h3>
+<p>openMemristorPDK comes as a folder in the usual open-PDK layout: <code>libs.tech/&lt;tool&gt;</code> for each tool (xschem symbols, ngspice models, KLayout technology and rules, Magic) and <code>libs.ref/&lt;library&gt;</code> for the reference cells. Your teacher tells you where it is; in these pictures it is <code>~/pdks/openmemristorpdk</code>.</p>
+
+<h3>2. Add a PDK</h3>
+<ol>
+<li>In the Library Manager: <em>Tools &gt; Add a PDK...</em>.</li>
+<li><strong>Folder</strong>: the PDK's folder (<em>Browse...</em>). The name is the folder's; give it a title, e.g. <code>openMemristorPDK</code>. <em>Next</em>.
+<figure><img src="{{img}}/mem_addpdk_folder.png" alt="Add a PDK: the folder"><figcaption>Step 1: the PDK's folder, its name and title.</figcaption></figure></li>
+<li><strong>Found</strong>: what FOSSEDAlab read from the folder.
+<figure><img src="{{img}}/mem_addpdk_found.png" alt="Add a PDK: what was found"><figcaption>Step 2: the memristor symbols, the models with three corners (TT, FF, SS), the DRC and LVS rules, and the reference crossbar for the self-test.</figcaption></figure>
+<p>Read the list under <em>To check</em>. Three lines matter here:</p>
+<ul>
+<li><em>.spiceinit loads 4 compiled Verilog-A models (OSDI)</em>: the memristors are Verilog-A models, compiled for ngspice; the PDK loads them when ngspice starts.</li>
+<li><em>No transistors: the post-layout netlist is LVS's</em>. For a CMOS PDK, Magic extracts the layout with its parasitic capacitances. Magic cannot extract a crossbar (it sees one device per bottom electrode), so the netlist that simulates your layout is the one KLayout's LVS extracts: the memristors and their connections.</li>
+<li><em>supply: 1.8 V is a guess</em>: nothing to read a supply from in a PDK without standard cells. The self-test drives the crossbar with its own 1&nbsp;V sine, so leave it.</li>
+</ul></li>
+<li><strong>Description</strong>: the text FOSSEDAlab will use. Nothing to change. At the end, the two sections that make a PDK without transistors work:
+<figure><img src="{{img}}/mem_addpdk_description.png" alt="Add a PDK: the description"><figcaption>Step 3: the description. <code>[pex] from = "lvs"</code> takes the post-layout netlist from LVS; <code>[selftest] kind = "devices"</code> tests the PDK on its 4&nbsp;×&nbsp;4 reference crossbar.</figcaption></figure></li>
+<li><strong>Save and test</strong>: <em>Save</em> (for you), then <em>Run the self-test</em>. It takes about 20 seconds.
+<figure><img src="{{img}}/mem_addpdk_selftest.png" alt="Add a PDK: the self-test"><figcaption>Step 4: the self-test passes.</figcaption></figure></li>
+</ol>
+
+<h3>3. What the self-test did</h3>
+<p>It built a throw-away workspace with the PDK's 4&nbsp;×&nbsp;4 crossbar, and checked every step of this track on it:</p>
+<ul>
+<li>a schematic generated from the crossbar's netlist (16 memristors) and its symbol;</li>
+<li>a simulation: a 1&nbsp;V, 1&nbsp;Hz sine on BE1, the other lines at 0&nbsp;V. The peak current is {{v:st_ipk}}&nbsp;µA: four memristors in parallel, one per TE line;</li>
+<li>the three corners, DRC, LVS, the extraction, and a post-layout simulation that must give the same current.</li>
+</ul>
+
+<h3>4. A workspace for the PDK</h3>
+<p>A workspace has one PDK. <em>File &gt; New workspace...</em>, a folder such as <code>~/fossedalab-memristor</code>, PDK <code>openmemristorpdk</code>. The Library Manager switches to it; the PDK's library <code>openmemristorpdk_pr</code> (read only) holds the three memristor symbols.</p>
+<div class="fl-note">The reference library of this track: in a terminal of the new workspace, <code>fossedalab example crossbar</code> writes library <code>xbar_tut</code> with every cell of these chapters. Use it to compare, or to skip a chapter.</div>

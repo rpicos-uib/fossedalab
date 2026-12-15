@@ -1,0 +1,26 @@
+<p>The last step simulates what you drew. For a CMOS PDK, extraction gives the transistors and the parasitic capacitances of the wires. Here the post-layout netlist is the one LVS extracts from your layout: the memristors it found and how they connect. It catches what matters in a crossbar: a missing cell, two lines shorted, a row and a column swapped.</p>
+
+<h3>1. Extract</h3>
+<p>Select <code>crossbar4x4</code> and press <em>PEX</em> (or <em>FOSSEDAlab &gt; Extract parasitics (PEX)</em> in KLayout). This PDK says <code>[pex] from = "lvs"</code>, so FOSSEDAlab runs LVS and keeps its extracted netlist as the cell's extracted view.</p>
+<figure><img src="{{img}}/mem_flow_pex.png" alt="Extraction"><figcaption>The extraction: {{v:x_pex}}.</figcaption></figure>
+<p>The extracted netlist has one line per memristor of the layout, numbered by LVS and with the nets of your labels. The first is the top-right cell: <code>N1 BE4 TE4 memristor_tio2_au</code>.</p>
+
+<h3>2. Simulate the layout</h3>
+<ol>
+<li>Open the Simulation Environment of <code>tb_crossbar4x4_wr</code>.</li>
+<li><em>Save as...</em> a new setup, <code>layout</code>.</li>
+<li><em>Views</em>: <code>xbar/crossbar4x4</code>, view <em>Extracted (post-layout, from LVS)</em>.
+<figure><img src="{{img}}/mem_ade_views_layout.png" alt="Views"><figcaption>The setup <code>layout</code>: the 4&nbsp;×&nbsp;4 simulated from its extracted view.</figcaption></figure></li>
+<li>Run the corners.</li>
+</ol>
+<figure><img src="{{img}}/mem_ade_results_layout.png" alt="Results from the layout"><figcaption>The write and read, simulated from the layout.</figcaption></figure>
+
+<h3>3. Compare</h3>
+<table>
+<tr><th>TT, 27&nbsp;°C</th><th>Schematic</th><th>Layout</th></tr>
+<tr><td>i11 (written)</td><td>{{v:wr_i11}}&nbsp;µA</td><td>{{v:lay_i11}}&nbsp;µA</td></tr>
+<tr><td>i12 (half selected)</td><td>{{v:wr_i12}}&nbsp;µA</td><td>{{v:lay_i12}}&nbsp;µA</td></tr>
+<tr><td>Read margin</td><td>{{v:wr_margin}}</td><td>{{v:lay_margin}}</td></tr>
+</table>
+<p>The same: the layout is the circuit of the schematic. Now break it on purpose: delete one oxide square of the 4&nbsp;×&nbsp;4 and extract again. LVS fails (15 devices against 16), and FOSSEDAlab keeps no extracted view until the layout matches its schematic: you simulate only a layout that LVS accepted.</p>
+<div class="fl-note">Real crossbars add what this netlist leaves out: the resistance of the lines (long Au lines in a big array) and the sneak paths through unselected cells that a passive crossbar cannot block. Both are why large arrays put a selector (a transistor, 1T1R, or a nonlinear device) in series with each memristor.</div>

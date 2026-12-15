@@ -156,5 +156,54 @@
     "title": "For teachers: install and supervise",
     "file": "91-admin.html",
     "minutes": 20
+  },
+  {
+    "slug": "mem-overview",
+    "title": "Memristor crossbars: from a new PDK to a simulated layout",
+    "file": "m0-overview.html",
+    "minutes": 10,
+    "track": "memristor"
+  },
+  {
+    "slug": "mem-import",
+    "title": "Import the PDK",
+    "file": "m1-import.html",
+    "minutes": 20,
+    "track": "memristor"
+  },
+  {
+    "slug": "mem-memristor",
+    "title": "One memristor: the pinched loop",
+    "file": "m2-memristor.html",
+    "minutes": 40,
+    "track": "memristor"
+  },
+  {
+    "slug": "mem-crossbar",
+    "title": "The crossbar schematics",
+    "file": "m3-crossbar.html",
+    "minutes": 30,
+    "track": "memristor"
+  },
+  {
+    "slug": "mem-write-read",
+    "title": "Write and read: the V/2 scheme",
+    "file": "m4-write-read.html",
+    "minutes": 45,
+    "track": "memristor"
+  },
+  {
+    "slug": "mem-layout",
+    "title": "Layout, DRC and LVS",
+    "file": "m5-layout.html",
+    "minutes": 60,
+    "track": "memristor"
+  },
+  {
+    "slug": "mem-postlayout",
+    "title": "Simulating the layout",
+    "file": "m6-postlayout.html",
+    "minutes": 25,
+    "track": "memristor"
   }
 ]

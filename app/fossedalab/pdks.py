@@ -219,9 +219,14 @@ _extra_keys: set[str] = set()
 
 
 def _klayout_path(p: Pdk) -> str:
-    """KLAYOUT_PATH with the PDK's folders instead of another PDK's."""
-    keep = [e for e in os.environ.get("KLAYOUT_PATH", "").split(":")
-            if e and not Path(e).resolve().is_relative_to(config.PDK_ROOT.resolve())]
+    """KLAYOUT_PATH with the PDK's folders instead of another PDK's: those under
+    PDK_ROOT, and any PDK's libs.tech/klayout wherever it is (the container's
+    default PDK when the PDK lives elsewhere)."""
+
+    def other_pdk(e: str) -> bool:
+        q = Path(e).resolve()
+        return q.is_relative_to(config.PDK_ROOT.resolve()) or "libs.tech" in q.parts
+    keep = [e for e in os.environ.get("KLAYOUT_PATH", "").split(":") if e and not other_pdk(e)]
     own = [p.path("libs.tech", "klayout"), p.path("libs.tech", "klayout", "tech")]
     return ":".join(keep + [str(d) for d in own if d.is_dir()])
 

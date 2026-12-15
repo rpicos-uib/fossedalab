@@ -1,0 +1,19 @@
+<p>This track starts from nothing and ends with a simulated layout: a memristor crossbar, the array at the heart of in-memory computing and neuromorphic circuits. You import a PDK you have never used, simulate one memristor, build a 2&nbsp;×&nbsp;2 and a 4&nbsp;×&nbsp;4 crossbar, write and read it, draw its layout, check it (DRC and LVS) and simulate what you drew.</p>
+
+<p>The PDK is <strong>openMemristorPDK</strong>, an open teaching PDK of Au/TiO<sub>2</sub>/Au, Au/TiO<sub>2</sub>/Ti and Al/HfO<sub>2</sub>/Au memristors, made with the openPDKcreator toolkit. Its devices are drawn in three layers: a bottom electrode (BE), a thin switching oxide and a top electrode (TE). A memristor is where a TE line crosses a BE line over the oxide.</p>
+
+<p>With free tools, using a new PDK used to mean running programs and scripts: exporting the PDK, writing the tools' settings, running each check from a terminal. Here FOSSEDAlab does that part, and the chapters are about the electronics.</p>
+
+<h3>What you will do</h3>
+<table>
+<tr><th>Chapter</th><th>What</th><th>Tools</th></tr>
+<tr><td>1</td><td>Import the PDK, check it with its self-test</td><td>Library Manager</td></tr>
+<tr><td>2</td><td>One memristor: the pinched I-V loop, corners</td><td>xschem, ngspice, Simulation Environment</td></tr>
+<tr><td>3</td><td>The crossbar: 2&nbsp;×&nbsp;2 and 4&nbsp;×&nbsp;4 schematics and symbols</td><td>xschem</td></tr>
+<tr><td>4</td><td>Write and read: the V/2 scheme, half-selected cells, the read margin</td><td>Simulation Environment</td></tr>
+<tr><td>5</td><td>The layout, DRC and LVS</td><td>KLayout</td></tr>
+<tr><td>6</td><td>Simulating the layout</td><td>Simulation Environment</td></tr>
+</table>
+
+<p>You need the main track's <em>Getting started</em> chapter (logging in, the Library Manager). The rest is explained here. Every number in these chapters comes from a real run of the reference library, which the command <code>fossedalab example crossbar</code> writes (chapter 1 says when).</p>
+<div class="fl-note">The memristor models are illustrative: openMemristorPDK is a teaching PDK, with no fabricated wafer behind its numbers. Its corners (FF, TT, SS) move the ON and OFF resistances by ±20&nbsp;%.</div>
