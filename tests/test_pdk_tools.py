@@ -54,6 +54,56 @@ for name in ("ihp-sg13g2", "sky130A", "gf180mcuD", "ihp-sg13cmos5l"):
     if name == "sky130A":
         check("sky130A: DRC rule groups switched on",
               all(f"-rd {g}=true" in " ".join(det.command("drc", gds="g", cell="c", out="o")) for g in ("feol", "beol", "offgrid")))
+# --- a PDK without transistors (memristors, OSDI models: openMemristorPDK's layout) ----------
+mem = T / "pdks" / "mempdk"
+for sub in ("xschem/mem_pr", "ngspice/models", "ngspice/osdi", "klayout/tech/drc", "klayout/tech/lvs"):
+    (mem / "libs.tech" / sub).mkdir(parents=True)
+(mem / "libs.tech/xschem/xschemrc").write_text("append XSCHEM_LIBRARY_PATH :$env(PDK_ROOT)/$env(PDK)/libs.tech/xschem\n")
+(mem / "libs.tech/xschem/mem_pr/memristor_a.sym").write_text(
+    'v {xschem version=3.4.6 file_version=1.2}\nG {}\nK {type=n\nformat="@name @pinlist @model"\n'
+    'template="name=n1 model=mm"}\nB 5 -42 -2 -38 2 {name=BE dir=inout}\n')
+(mem / "libs.tech/ngspice/models/mem.lib").write_text("".join(
+    f".LIB {c}\n.model memristor_a memristor_a (Ron={r} Roff=16k)\n.ENDL {c}\n\n"
+    for c, r in (("TT", 100), ("FF", 80), ("SS", 120))))
+(mem / "libs.tech/ngspice/osdi/memristor_a.osdi").write_bytes(b"")
+(mem / "libs.tech/klayout/tech/mem.lyt").write_text("<technology><name>mem</name></technology>")
+(mem / "libs.tech/klayout/tech/drc/rules.drc").write_text("source($input, $topcell)\nreport('r', $report)\n")
+(mem / "libs.tech/klayout/tech/lvs/mem.lvs").write_text("source($input, $topcell)\nschematic($schematic)\n")
+init = mem / "libs.tech/ngspice/.spiceinit"
+init.write_text("osdi '$PDK_ROOT/$PDK/libs.tech/ngspice/osdi/memristor_a.osdi'\n")
+found = pdkdetect.detect(mem)
+det = pdks.Pdk(tomllib.loads(pdkdetect.to_toml(found)))
+check("memristors: the device library", det.devices == ["mem_pr/"])
+check("memristors: one family, named device, TT first",
+      [f.name for f in det.families] == ["device"] and det.families[0].sections == ["TT", "FF", "SS"])
+check("memristors: OSDI found, paths fine", any("1 compiled Verilog-A" in n for n in found.notes)
+      and not any("cannot open" in n for n in found.notes))
+check("memristors: DRC and LVS decks", "rules.drc" in " ".join(det.command("drc", gds="g", cell="c", out="o"))
+      and "mem.lvs" in " ".join(det.command("lvs", gds="g", cell="c", out="o", cdl="n")))
+check("memristors: the supply is a guess", any("1.8 V is a guess" in n for n in found.notes))
+check("memristors: no reference cell, no self-test", "selftest" not in found.data)
+ref = mem / "libs.ref" / "mem_pr"
+(ref / "gds").mkdir(parents=True)
+(ref / "cdl").mkdir()
+(ref / "gds" / "mem_pr.gds").write_bytes(b"")
+(ref / "cdl" / "mem_pr.cdl").write_text(
+    ".SUBCKT mem_1x1 BE TE\nX1 BE TE memristor_a_prim\n.ENDS\n"
+    ".SUBCKT xbar2 BE1 BE2 TE1 TE2\nX1 BE1 TE1 memristor_a_prim\nX2 BE1 TE2 memristor_a_prim\n"
+    "X3 BE2 TE1 memristor_a_prim\nX4 BE2 TE2 memristor_a_prim\n.ENDS\n")
+found = pdkdetect.detect(mem)
+det = pdks.Pdk(tomllib.loads(pdkdetect.to_toml(found)))
+check("memristors: a devices self-test on the larger cell",
+      det.selftest.get("kind") == "devices" and det.selftest.get("layout_cell") == "xbar2"
+      and det.selftest.get("device") == {"symbol": "mem_pr/memristor_a.sym", "model": "memristor_a"})
+check("memristors: post-layout netlist from LVS", det.pex_from == "lvs")
+for bad in ("osdi 'libs.tech/ngspice/osdi/memristor_a.osdi'",
+            "osdi '$env(PDK_ROOT)/$env(PDK)/libs.tech/ngspice/osdi/memristor_a.osdi'"):
+    init.write_text(bad + "\n")
+    check(f"memristors: bad osdi path noticed ({bad.split()[1][:12]}...)",
+          any("cannot open" in n for n in pdkdetect.detect(mem).notes))
+init.write_text("osdi '$PDK_ROOT/$PDK/libs.tech/ngspice/osdi/gone.osdi'\n")
+check("memristors: missing OSDI file noticed", any("gone.osdi" in n for n in pdkdetect.detect(mem).notes))
+
 try:
     pdkdetect.detect(T)
     check("a folder without libs.tech is refused", False)

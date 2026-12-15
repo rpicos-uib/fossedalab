@@ -6,13 +6,17 @@ folder (open_pdks layout: libs.tech/<tool>, libs.ref/<library>/<format>).
 
 What it looks for:
   xschem      libs.tech/xschem/xschemrc and its device / example libraries
-  ngspice     the init folder; model files with .lib sections, grouped into
+              (transistors, or other primitive devices: memristors, ...)
+  ngspice     the init folder (and the compiled Verilog-A models, OSDI, that
+              its .spiceinit loads); model files with .lib sections, grouped into
               families (corners: tt/ss/ff/sf/fs, typ/bcs/wcs, typical...),
               with their Monte Carlo sections (<corner>_mismatch, _stat, _mm, mc)
   KLayout     the technology (.lyt) and the DRC / LVS decks or runners
   magic       the .magicrc (PEX)
   self-test   a standard-cell inverter (libs.ref/*/gds + its netlist) and
-              the transistor symbols of its devices
+              the transistor symbols of its devices; without one, a reference
+              cell of two-terminal devices (a memristor crossbar) and their
+              symbol (then the post-layout netlist is LVS's: [pex] from = "lvs")
 
 Everything found can be wrong: the wizard shows it for checking, and the
 self-test says what works.
@@ -30,6 +34,10 @@ TYPICAL = ("tt", "typ", "typical")
 MC_SUFFIXES = {"_mismatch": "mismatch", "_mm": "mismatch", "_stat": "process"}
 _LIB_RE = re.compile(r"^\s*\.lib\s+([A-Za-z_][\w]*)\s*$", re.I | re.M)
 _SKIP_DIRS = {"doc", "docs", ".git", "__pycache__"}
+_MOS_RE = re.compile(r"(n|p)(fet|mos)", re.I)
+# xschem symbol types of a primitive device (an element line of its own, not a subcircuit)
+_DEVICE_TYPES = {"nmos", "pmos", "n", "resistor", "capacitor", "inductor", "diode", "npn", "pnp",
+                 "jfet", "mesfet", "switch"}
 
 
 @dataclass
@@ -49,6 +57,16 @@ def _rel(root: Path, p: Path) -> str:
 
 # --- xschem -------------------------------------------------------------------------
 
+def _symbol_type(sym: Path) -> str:
+    """The type= of a symbol's K {} block ("" if none)."""
+    try:
+        text = sym.read_text(errors="replace")
+    except OSError:
+        return ""
+    m = re.search(r"^K\s*\{[^}]*?\btype=(\S+?)[\s}]", text, re.M)
+    return m.group(1).lower() if m else ""
+
+
 def _xschem(root: Path, f: Found) -> None:
     xs = root / "libs.tech" / "xschem"
     rc = xs / "xschemrc"
@@ -66,16 +84,17 @@ def _xschem(root: Path, f: Found) -> None:
                          "examples": True})
             continue
         stdcell = any(w in low for w in ("stdcell", "_sc", "std_cell"))
-        mos = [s for s in syms if re.search(r"(n|p)(fet|mos)", s.stem, re.I)]
-        about = "standard cells" if stdcell else ("primitive devices" if mos else "symbols")
+        # transistors by name, or any primitive device by its symbol type (a memristor: type=n)
+        prim = [s for s in syms if _MOS_RE.search(s.stem) or _symbol_type(s) in _DEVICE_TYPES]
+        about = "standard cells" if stdcell else ("primitive devices" if prim else "symbols")
         libs.append({"name": d.name, "dir": [_rel(root, d)], "about": about})
         symbol_dirs.append(_rel(root, d))
-        if mos and not stdcell:
+        if prim and not stdcell:
             devices.append(d.name + "/")
     f.data["xschem"] = {"rc": _rel(root, rc), "symbol_dirs": symbol_dirs, "library": libs}
     f.data["devices"] = devices
     if not devices:
-        f.note("no transistor symbols found in libs.tech/xschem/*: check the device libraries")
+        f.note("no device symbols found in libs.tech/xschem/*: check the device libraries")
 
 
 # --- ngspice ------------------------------------------------------------------------
@@ -168,11 +187,45 @@ def _companions(root: Path, model: Path) -> list[str]:
     return out
 
 
+def _osdi(root: Path, init: Path, f: Found) -> None:
+    """The compiled Verilog-A models a .spiceinit loads: say how many, and warn about
+    paths ngspice cannot find from a simulation folder (relative ones) or cannot read
+    ($env(...) is Tcl, not ngspice)."""
+    try:
+        text = init.read_text(errors="replace")
+    except OSError:
+        return
+    paths = re.findall(r"^\s*osdi\s+['\"]?([^'\"\s]+)", text, re.M)
+    if not paths:
+        return
+    bad = [p for p in paths if "$env(" in p or not (p.startswith("/") or p.startswith("$"))]
+    missing = []
+    for p in paths:
+        local = re.sub(r"^\$(\{PDK_ROOT\}|PDK_ROOT)/\$(\{PDK\}|PDK)/", "", p)
+        if local != p and not (root / local).is_file():
+            missing.append(local)
+    f.note(f"ngspice: .spiceinit loads {len(paths)} compiled Verilog-A model(s) (OSDI)")
+    if bad:
+        f.note("ngspice: .spiceinit osdi paths it cannot open from a simulation folder "
+               "(use '$PDK_ROOT/$PDK/...'): " + ", ".join(bad))
+    if missing:
+        f.note("ngspice: .spiceinit names OSDI files that are not in the PDK: " + ", ".join(missing))
+
+
+def _has_mos(p: Path) -> bool:
+    try:
+        return bool(_MOS_RE.search(p.read_text(errors="replace")))
+    except OSError:
+        return True
+
+
 def _ngspice(root: Path, f: Found) -> None:
     ng = root / "libs.tech" / "ngspice"
     data: dict = {}
     if (ng / "spinit").is_file() or (ng / ".spiceinit").is_file():
         data["init_dir"] = "libs.tech/ngspice"
+    if (ng / ".spiceinit").is_file():
+        _osdi(root, ng / ".spiceinit", f)
     fams = []
     for p in _model_files(root):
         secs = _sections(p)
@@ -205,7 +258,8 @@ def _ngspice(root: Path, f: Found) -> None:
         shared[fam["file"]] = shared.get(fam["file"], 0) + 1
     out, names = [], {}
     for fam in fams:
-        name = (fam["prefix"] or "mos").lower()
+        # no prefix: transistors, unless the file has none (a memristor PDK: "device")
+        name = (fam["prefix"] or ("mos" if _has_mos(fam["file"]) else "device")).lower()
         name = re.sub(r"[^a-z0-9_]", "_", name)
         if name in names:
             # the same family in another file (IHP: cornerMOSlv.lib / cornerMOShv.lib): one pattern for both
@@ -213,7 +267,7 @@ def _ngspice(root: Path, f: Found) -> None:
             if e["sections"] == fam["sections"] and fam["file"].name not in e["_files"]:
                 e["_files"].append(fam["file"].name)
             continue
-        entry = {"name": name, "label": name.upper(),
+        entry = {"name": name, "label": "Device" if name == "device" else name.upper(),
                  "_files": [fam["file"].name], "file": fam["file"].name, "sections": fam["sections"]}
         names[name] = entry
         if shared[fam["file"]] > 1:
@@ -239,7 +293,7 @@ def _ngspice(root: Path, f: Found) -> None:
     data["models"] = "\n".join(lines + [f".lib $env(PDK_ROOT)/$env(PDK)/{rel} {main['sections'][0]}"])
     data["family"] = out
     if not out[0].get("montecarlo"):
-        f.note("no Monte Carlo sections for the transistors: no Monte Carlo (add them if the models have them)")
+        f.note("no Monte Carlo sections for the main devices: no Monte Carlo (add them if the models have them)")
     f.data["ngspice"] = data
 
 
@@ -406,10 +460,67 @@ def _template_key(template: str, key: str) -> str:
     return m.group(1) if m else key
 
 
+_ANY_SUBCKT_RE = re.compile(r"^\.subckt\s+(\S+)\s+(.*)$", re.I | re.M)
+
+
+def _device_cells(root: Path) -> list[tuple[Path, Path, str, list[str], list[str]]]:
+    """Reference cells made only of two-terminal devices of one model:
+    [(gds, netlist, cell, ports, [model])], the cells of libs.ref/*/gds with a
+    subcircuit in libs.ref/*/{cdl,spice}."""
+
+    out = []
+    ref = root / "libs.ref"
+    for lib in sorted(ref.iterdir()) if ref.is_dir() else []:
+        gds = sorted((lib / "gds").glob("*.gd*")) if (lib / "gds").is_dir() else []
+        if not gds:
+            continue
+        for sub in ("cdl", "spice"):
+            for net in sorted((lib / sub).glob("*")) if (lib / sub).is_dir() else []:
+                try:
+                    text = re.sub(r"\n\+", " ", net.read_text(errors="replace"))
+                except OSError:
+                    continue
+                for m in _ANY_SUBCKT_RE.finditer(text):
+                    body = re.split(r"^\.ends", text[m.end():], maxsplit=1, flags=re.I | re.M)[0]
+                    lines = [ln.split() for ln in body.splitlines() if ln.strip() and not ln.startswith("*")]
+                    models = {ln[-1] for ln in lines}
+                    if lines and len(models) == 1 and all(ln[0][0].upper() in "XN" and len(ln) == 4
+                                                          for ln in lines):
+                        out.append((gds[0], net, m.group(1),
+                                    [x for x in m.group(2).split() if "=" not in x], [models.pop()] * len(lines)))
+    return out
+
+
+def _device_selftest(root: Path, f: Found) -> bool:
+    """A [selftest] kind = "devices" from a reference cell whose devices have a symbol.
+    The cell with most devices (a crossbar shows rows and columns), at most 16."""
+
+    cells = [c for c in _device_cells(root) if len(c[4]) <= 16]
+    for gds, net, cell, ports, models in sorted(cells, key=lambda c: -len(c[4])):
+        model = models[0]
+        sim_model = re.sub(r"_prim$", "", model)
+        sym = _symbol_for(root, f.data.get("devices", []), sim_model)
+        if not sym:
+            continue
+        ref, template = sym
+        f.data["selftest"] = {"kind": "devices", "vdd": 1.0, "freq": 1.0, "layout": _rel(root, gds),
+                              "netlist": _rel(root, net), "layout_cell": cell,
+                              "device": {"symbol": ref, "model": sim_model}}
+        f.data["pex"] = {"from": "lvs"}
+        f.note(f"self-test: {cell} ({len(models)} x {sim_model}) from {_rel(root, net)}: its first pin "
+               "driven with a 1 V, 1 Hz sine (check vdd and freq). No transistors: the post-layout "
+               "netlist is LVS's ([pex] from = \"lvs\")")
+        return True
+    return False
+
+
 def _selftest(root: Path, f: Found) -> None:
     inv = _inverter(root)
     if not inv:
-        f.note("no standard-cell inverter (libs.ref/*/gds and a *inv_1 subcircuit): no self-test")
+        if _device_selftest(root, f):
+            return
+        f.note("no standard-cell inverter (libs.ref/*/gds and a *inv_1 subcircuit) and no reference "
+               "cell of two-terminal devices: no self-test")
         return
     lib, gds, cell, lines = inv
     header = _SUBCKT_RE.search("\n".join(lines))
@@ -464,7 +575,7 @@ def _selftest(root: Path, f: Found) -> None:
            "break rules meant for a whole layout (well taps): list those in [selftest] drc_waive")
 
 
-def _supply(root: Path) -> float:
+def _supply(root: Path) -> float | None:
     """The standard cells' typical supply, from their timing files' names
     (sky130_fd_sc_hd__tt_025C_1v80.lib, sg13g2_stdcell_typ_1p20V_25C.lib, ..._5v00.lib)."""
     for lib in sorted((root / "libs.ref").glob("*")) if (root / "libs.ref").is_dir() else []:
@@ -475,7 +586,7 @@ def _supply(root: Path) -> float:
                 m = re.search(r"(\d+)[vp](\d+)v?(?:_|$)", f.stem, re.I)
                 if m:
                     return float(f"{m.group(1)}.{m.group(2)}")
-    return 1.8                         # a guess: check it
+    return None
 
 
 # --- all of it ----------------------------------------------------------------------------
@@ -487,7 +598,10 @@ def detect(root: Path, name: str | None = None) -> Found:
     f = Found()
     name = name or root.name
     f.data.update({"name": name, "title": name, "root": f"$PDK_ROOT/{root.name}" if root.parent.name else str(root)})
-    f.data["vdd"] = _supply(root)
+    vdd = _supply(root)
+    f.data["vdd"] = vdd if vdd is not None else 1.8
+    if vdd is None:
+        f.note("supply: 1.8 V is a guess (no standard-cell timing files to read it from): check it")
     sc = [p.name for p in (root / "libs.ref").glob("*") if re.search(r"(_sc_|stdcell)", p.name)] \
         if (root / "libs.ref").is_dir() else []
     if sc:
@@ -539,7 +653,7 @@ def to_toml(f: Found, root_comment: str = "") -> str:
         out += ["", "[ngspice]"] + [f"{k} = {_val(ng[k])}" for k in ("init_dir", "models") if k in ng]
         for fam in ng.get("family", []):
             out += ["", "[[ngspice.family]]"] + [f"{k} = {_val(v)}" for k, v in fam.items()]
-    for sec in ("klayout", "magic"):
+    for sec in ("klayout", "magic", "pex"):
         if d.get(sec):
             out += ["", f"[{sec}]"] + [f"{k} = {_val(v)}" for k, v in d[sec].items()]
     st = d.get("selftest")

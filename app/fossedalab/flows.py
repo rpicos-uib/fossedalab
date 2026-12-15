@@ -407,6 +407,8 @@ def pex(ws: Workspace, lib: str, cell: str, cthresh: float = 0.0,
     if d.is_dir():
         shutil.rmtree(d)
     d.mkdir(parents=True)
+    if ws.pdk.pex_from == "lvs":
+        return _pex_from_lvs(ws, lib, cell, d, echo)
     log = d / "magic.log"
     res = FlowResult("pex", "error", "", str(d), str(log))
     try:
@@ -441,6 +443,28 @@ def pex(ws: Workspace, lib: str, cell: str, cthresh: float = 0.0,
         res.outputs = {"netlist": str(out)}
     else:
         res.summary = f"Magic did not write a netlist (exit code {code}), see the log"
+    return res.save()
+
+
+def _pex_from_lvs(ws: Workspace, lib: str, cell: str, d: Path, echo: Echo | None) -> FlowResult:
+    """PEX for a PDK whose post-layout netlist is LVS's (pdks.Pdk.pex_from): run LVS,
+    then keep its extracted netlist where PEX puts its own (views.pex_netlist)."""
+
+    res = FlowResult("pex", "error", "", str(d), "")
+    lv = lvs(ws, lib, cell, echo=echo)
+    res.log = lv.log
+    res.inputs = dict(lv.inputs or {})
+    extracted = Path((lv.outputs or {}).get("extracted", ""))
+    if lv.status != "pass" or not extracted.is_file():
+        res.summary = f"extracted from LVS, which did not pass: {lv.summary}"
+        return res.save()
+    out = d / f"{cell}_pex.spice"
+    shutil.copyfile(extracted, out)
+    text = out.read_text(errors="replace")
+    ndev = len(re.findall(r"^[A-Za-z]\S*\s", text, re.M))
+    res.status = "pass"
+    res.summary = f"extracted {ndev} devices (KLayout's LVS netlist: no parasitics)"
+    res.outputs = {"netlist": str(out)}
     return res.save()
 
 

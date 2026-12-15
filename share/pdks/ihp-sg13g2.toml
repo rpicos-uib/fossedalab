@@ -84,6 +84,14 @@ lvs  = "{python} {root}/libs.tech/klayout/tech/lvs/run_lvs.py --layout={gds} --n
 [magic]
 rc = "libs.tech/magic/ihp-sg13g2.magicrc"
 
+# Where the post-layout netlist (the PEX view) comes from. "magic" (the default):
+# Magic's PEX, with parasitic capacitors. "lvs": the netlist KLayout's LVS
+# extracts ([klayout] lvs with {out}/{cell}_extracted.cir), devices and their
+# connections only; for devices Magic cannot extract (a memristor crossbar).
+# IHP uses Magic, so it leaves this out.
+# [pex]
+# from = "lvs"
+
 # fossedalab selftest --pdk: an inverter whose schematic is built from these
 # devices and whose layout is the standard cell's (same sizes, so LVS matches).
 [selftest]
@@ -94,3 +102,19 @@ pins = { in = "A", out = "Y", vdd = "VDD", vss = "VSS" }
 layout_cell = "sg13g2_inv_1"
 nmos = { symbol = "sg13g2_pr/sg13_lv_nmos.sym", l = "0.13u", w = "0.74u", ng = "1", m = "1", model = "sg13_lv_nmos", spiceprefix = "X" }
 pmos = { symbol = "sg13g2_pr/sg13_lv_pmos.sym", l = "0.13u", w = "1.12u", ng = "1", m = "1", model = "sg13_lv_pmos", spiceprefix = "X" }
+
+# A PDK without transistors says kind = "devices" (the default is "inverter"):
+# the cell is one of the PDK's reference cells made of two-terminal devices
+# (a memristor crossbar), its schematic built from the cell's netlist with one
+# device symbol, and the testbench drives the cell's first pin with a sine
+# (vdd volts, freq hertz; the other pins at 0 V) and measures the peak current.
+# The post-layout simulation must give the same current (within 1%) when
+# [pex] from = "lvs". No Monte Carlo. For example (openMemristorPDK):
+# [selftest]
+# kind = "devices"
+# vdd = 1.0
+# freq = 1.0
+# layout = "libs.ref/openmemristorpdk_pr/gds/openmemristorpdk_pr.gds"
+# netlist = "libs.ref/openmemristorpdk_pr/cdl/openmemristorpdk_pr.cdl"   # has the cell's .subckt
+# layout_cell = "crossbar2x2_tio2_au"
+# device = { symbol = "openmemristorpdk_pr/memristor_tio2_au.sym", model = "memristor_tio2_au" }

@@ -116,6 +116,14 @@ class Pdk:
         return self._file("magic", "rc")
 
     @property
+    def pex_from(self) -> str:
+        """Where the post-layout netlist comes from: "magic" (Magic's PEX, with
+        parasitic capacitors) or "lvs" (the netlist KLayout's LVS extracts: the
+        devices and their connections only; for devices Magic cannot extract,
+        such as the memristors of a crossbar). The PDK's [pex] from = ..."""
+        return str(self._get("pex", "from", "magic")).lower()
+
+    @property
     def klayout_tech(self) -> str:
         return self._get("klayout", "tech", "")
 
