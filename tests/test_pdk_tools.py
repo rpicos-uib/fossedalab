@@ -74,6 +74,8 @@ init.write_text("osdi '$PDK_ROOT/$PDK/libs.tech/ngspice/osdi/memristor_a.osdi'\n
 found = pdkdetect.detect(mem)
 det = pdks.Pdk(tomllib.loads(pdkdetect.to_toml(found)))
 check("memristors: the device library", det.devices == ["mem_pr/"])
+check("a PDK outside PDK_ROOT: its own folder as root", det.root == mem.resolve()
+      and not pdkdetect.to_toml(found).count("$PDK_ROOT/mem"))
 check("memristors: one family, named device, TT first",
       [f.name for f in det.families] == ["device"] and det.families[0].sections == ["TT", "FF", "SS"])
 check("memristors: OSDI found, paths fine", any("1 compiled Verilog-A" in n for n in found.notes)

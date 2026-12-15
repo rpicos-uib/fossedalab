@@ -28,6 +28,7 @@ import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
+from . import config
 
 CORNER_WORDS = ["tt", "ss", "ff", "sf", "fs", "typ", "typical", "bcs", "wcs"]
 TYPICAL = ("tt", "typ", "typical")
@@ -592,12 +593,16 @@ def _supply(root: Path) -> float | None:
 # --- all of it ----------------------------------------------------------------------------
 
 def detect(root: Path, name: str | None = None) -> Found:
-    root = Path(root).expanduser().resolve()
+    given = Path(os.path.abspath(Path(root).expanduser()))   # as given: PDK_ROOT's PDKs can be links
+    root = given.resolve()
     if not (root / "libs.tech").is_dir():
         raise ValueError(f"{root} is not a PDK in the open_pdks layout (no libs.tech folder)")
     f = Found()
     name = name or root.name
-    f.data.update({"name": name, "title": name, "root": f"$PDK_ROOT/{root.name}" if root.parent.name else str(root)})
+    # $PDK_ROOT/<name> only for a PDK that is there; any other folder by its own path
+    pdk_root = config.PDK_ROOT.expanduser()
+    in_root = given.parent in (Path(os.path.abspath(pdk_root)), pdk_root.resolve())
+    f.data.update({"name": name, "title": name, "root": f"$PDK_ROOT/{given.name}" if in_root else str(given)})
     vdd = _supply(root)
     f.data["vdd"] = vdd if vdd is not None else 1.8
     if vdd is None:

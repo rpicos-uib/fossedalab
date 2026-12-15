@@ -12,6 +12,10 @@ mkdir -p "$P"
 for d in runtime libexec app share install; do
     rm -rf "${P:?}/$d.new"
     cp -a "$SRC_DIR/$d" "$P/$d.new"
+    # PDKs installed by hand (share/pdkroot, e.g. openMemristorPDK) are not in the source: keep them
+    if [ "$d" = share ] && [ -d "$P/share/pdkroot" ] && [ ! -e "$P/share.new/pdkroot" ]; then
+        mv "$P/share/pdkroot" "$P/share.new/pdkroot"
+    fi
     rm -rf "${P:?}/$d"
     mv "$P/$d.new" "$P/$d"
 done
