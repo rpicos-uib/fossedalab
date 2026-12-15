@@ -473,8 +473,23 @@ def _print_project_table(p, results) -> None:
 
 
 def cmd_example(ws: Workspace, args) -> int:
+    if args.name == "crossbar":
+        from .examples import crossbar
+        if args.solution:
+            print("fossedalab: the crossbar example has no exercise solution", file=sys.stderr)
+            return 2
+        try:
+            lines = crossbar.build(ws, args.lib or "xbar_tut", with_layout=not args.no_layout)
+        except ValueError as e:
+            print(f"fossedalab: {e}", file=sys.stderr)
+            return 2
+        for line in lines:
+            print(" ", line)
+        _notify_refresh()
+        return 0
     from .examples import opamp
 
+    args.lib = args.lib or "opamp_tut"
     for line in opamp.build(ws, args.lib, with_layout=not args.no_layout):
         print(" ", line)
     if args.solution:
@@ -742,9 +757,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--force", action="store_true", help="run again steps that have not changed")
     s.set_defaults(func=cmd_project)
 
-    s = sub.add_parser("example", help="install the tutorial's reference op-amp library")
-    s.add_argument("name", choices=["opamp"])
-    s.add_argument("--lib", default="opamp_tut")
+    s = sub.add_parser("example", help="install a tutorial's reference library (the op-amp, "
+                                       "or the memristor crossbars in openMemristorPDK)")
+    s.add_argument("name", choices=["opamp", "crossbar"])
+    s.add_argument("--lib", default="", help="the library (default opamp_tut / xbar_tut)")
     s.add_argument("--no-layout", action="store_true")
     s.add_argument("--solution", action="store_true", help="also the exercise solution (teachers)")
     s.set_defaults(func=cmd_example)

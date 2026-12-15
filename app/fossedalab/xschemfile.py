@@ -289,10 +289,11 @@ class SchematicBuilder:
                                         flip=0 if left else 1))
 
     def device(self, symbol: str, x: int, y: int, props: dict[str, str], nets: dict[str, str],
-               stub: int = 40) -> None:
+               stub: int = 40, sides: bool = False) -> None:
         """Place a symbol; each connected pin gets a short wire pointing away
         from the symbol, with the net label at its end (no clash with the
-        symbol's own texts)."""
+        symbol's own texts). sides: every pin is on the left or right side (a
+        tall symbol whose outer pins are further from its centre in y than in x)."""
 
         sym = self.resolve(symbol)
         if sym is None:
@@ -303,7 +304,7 @@ class SchematicBuilder:
             if name not in nets:
                 continue
             x1, y1 = x + px, y + py
-            if abs(px) >= abs(py):                       # side pin: horizontal stub
+            if sides or abs(px) >= abs(py):              # side pin: horizontal stub
                 # a 4-terminal device's bulk (right side, middle): longer, past the parameter texts
                 length = stub * 2 if (px > 0 and py == 0 and len(pins) >= 4) else stub
                 x2, y2 = (x1 + length, y1) if px > 0 else (x1 - length, y1)
