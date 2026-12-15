@@ -122,6 +122,36 @@ if ( function_exists( 'fossedalab_tut_pdks' ) ) {
 	}
 }
 
+// 2b. The memristor track: its own chapters, PDK, numbers and pictures; no selector.
+if ( function_exists( 'fossedalab_tut_track_of' ) && 'demo' !== $mode ) {
+	$mem = fossedalab_tut_chapters( 'memristor' );
+	check( 'memristor track: 7 chapters', 7 === count( $mem ) );
+	check( 'memristor chapters are not in the main track',
+		! array_intersect( array_column( $mem, 'slug' ), array_keys( $all ) ) );
+	check( 'memristor track: its PDK', 'openmemristorpdk' === fossedalab_tut_default_pdk( 'memristor' ) );
+	$mvals = fossedalab_tut_values( 'openmemristorpdk' );
+	foreach ( $mem as $c ) {
+		$GLOBALS['fl_get'] = array( 'fl' => $c['slug'] );
+		$html               = fossedalab_tut_shortcode( array( 'track' => 'memristor' ) );
+		if ( preg_match( '/\{\{[a-z_:.0-9-]+\}\}/', $html, $m ) ) {
+			check( "no placeholder left in {$c['slug']}: {$m[0]}", false );
+		}
+		preg_match_all( '#content/img/(mem_[a-z0-9_]+\.png)#', $html, $im );
+		foreach ( $im[1] as $f ) {
+			if ( ! is_file( FOSSEDALAB_TUT_DIR . "content/img/$f" ) ) {
+				check( "{$c['slug']}: picture $f", false );
+			}
+		}
+		if ( false !== strpos( $html, 'fossedalab-pdk' ) ) {
+			check( "{$c['slug']}: no PDK selector in the track", false );
+		}
+	}
+	$GLOBALS['fl_get'] = array( 'fl' => 'mem-write-read' );
+	$wr                 = fossedalab_tut_shortcode( array( 'track' => 'memristor' ) );
+	check( 'memristor values: the read margin', isset( $mvals['wr_margin'] ) && false !== strpos( $wr, $mvals['wr_margin'] ) );
+	check( '[fossedalab_chapter slug="mem-overview"]', strlen( fossedalab_tut_chapter_shortcode( array( 'slug' => 'mem-overview' ) ) ) > 500 );
+}
+
 // 3. A copy of the plugin with a second PDK "demo" (mode "demo"): its own chapter,
 //    picture and values; the other chapters shown with IHP, and said so.
 if ( 'demo' === $mode ) {

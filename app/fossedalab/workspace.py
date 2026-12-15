@@ -85,6 +85,15 @@ class Library:
     included: bool = False             # from an INCLUDEd file: someone else's library
 
 
+def _mtime(path: Path) -> float | None:
+    """The file's time, or None if it is not there: a flow may be rewriting it
+    while the window refreshes (it was deleted between a check and a stat)."""
+    try:
+        return path.stat().st_mtime if path.is_file() else None
+    except OSError:
+        return None
+
+
 def _from_lvs(path: Path) -> bool:
     """A post-layout netlist that flows.pex took from LVS (its first line says so)."""
     try:
@@ -385,9 +394,9 @@ class Workspace:
                           ("lvs_netlist", Path("verif") / lib.name / cell / "lvs" / f"{cell}.cdl"),
                           ("extracted", Path("verif") / lib.name / cell / "lvs" / f"{cell}_extracted.cir"),
                           ("pex", Path("verif") / lib.name / cell / "pex" / f"{cell}_pex.spice")):
-            found = [r / rel for r in self._result_roots() if (r / rel).is_file()]
+            found = [(t, r / rel) for r in self._result_roots() if (t := _mtime(r / rel)) is not None]
             if found:
-                out.append(View(kind, max(found, key=lambda p: p.stat().st_mtime), derived=True))
+                out.append(View(kind, max(found)[1], derived=True))
         # compiled Verilog-A models (flows.osdi_path)
         seen = set()
         for r in self._result_roots():

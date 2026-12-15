@@ -120,7 +120,7 @@ def tb_memristor_schematic(ws: Workspace, paths, tb: str = "tb_memristor") -> st
     b.code(0, 0, "MODELS", _models(ws), models=True)
     control = (SINE_CONTROL.replace("{tb}", tb).replace("{vars}", _params(SINE_VARS)).replace("{step}", f"{0.5e-3 / FREQ:g}")
                .replace("{stop}", f"{2 / FREQ:g}"))
-    b.code(300, 0, "NGSPICE", control)
+    b.code(0, 120, "NGSPICE", control)          # under MODELS: its .lib line is long
     b.lines.append("T {One memristor, a sine across it: the pinched I-V loop} 100 -560 0 0 0.4 0.4 {}")
     b.lines.append(_graph(700, -560, 600, 340, {
         "y1": "-1e-4", "y2": "1e-4", "divy": "4", "subdivy": "1", "x1": "-1", "x2": "1", "divx": "4",
@@ -198,14 +198,16 @@ def wr_control(tb: str, n: int = 4) -> str:
 
 def tb_wr_schematic(ws: Workspace, paths, dut: str, tb: str, n: int = 4) -> str:
     b = _builder(paths)
-    b.device(dut, 700, -400, {"name": "x1"}, {p: p.lower() for p in _ports(n)}, sides=True)
-    for k, (name, net, value) in enumerate(_wr_sources(n)):
-        b.device("devices/vsource.sym", 100 + 130 * (k % n), -250 - 260 * (k // n),
+    b.device(dut, 1400, -500, {"name": "x1"}, {p: p.lower() for p in _ports(n)}, sides=True)
+    # one column per kind of line, one source under the other: the PWL values are long
+    for name, net, value in _wr_sources(n):
+        col, row = (0, int(name[3:]) - 1) if name.startswith("VBE") else (1, int(name[3:]) - 1)
+        b.device("devices/vsource.sym", 100 + 750 * col, -800 + 180 * row,
                  {"name": name, "value": value}, {"p": net, "m": "GND"})
     b.code(0, 100, "MODELS", _models(ws), models=True)
-    b.code(300, 100, "NGSPICE", wr_control(tb, n))
+    b.code(0, 220, "NGSPICE", wr_control(tb, n))
     b.lines.append("T {Write cell (1,1) with the V/2 scheme, then read the rows one by one} 100 -900 0 0 0.4 0.4 {}")
-    b.lines.append(_graph(1050, -900, 700, 380, {
+    b.lines.append(_graph(1750, -900, 700, 380, {
         "y1": "0", "y2": "6e-4", "divy": "6", "subdivy": "1", "x1": "0", "x2": _t(TW + n * TR), "divx": "6",
         "subdivx": "1", "node": '"i(VTE1)\ni(VTE2)"', "color": "4 7", "dataset": "-1", "unitx": "1",
         "sim_type": "tran", "autoload": "1", "rawfile": f"[fossedalab_simdir]/{tb}.raw"}))
