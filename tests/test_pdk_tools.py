@@ -233,5 +233,24 @@ if os.environ.get("DISPLAY") and pdks.get("sky130A").root.is_dir():
     d.destroy()
     root.destroy()
 
+# The PDK's models by default: added to a netlist that loads none of them, as xschem
+# would expand them; a testbench with its own model block is left as it is.
+from fossedalab import flows  # noqa: E402
+
+for name in ("ihp-sg13g2", "sky130A", "gf180mcuD", "ihp-sg13cmos5l"):
+    if not pdks.get(name).root.is_dir():
+        continue
+    mws = Workspace(T / f"models_{name}")
+    mws.init(name)
+    pdks.use(mws)
+    m = flows.pdk_models(mws)
+    own = f"* tb\nV1 a 0 1\n{m}\n.control\nop\n.endc\n.end\n"
+    bare = "* tb\nV1 a 0 1\n.control\nop\n.endc\n.end\n"
+    added = flows.add_pdk_models(mws, bare)
+    check(f"{name}: models expanded ($ variables gone)", bool(m) and "$" not in m)
+    check(f"{name}: a testbench with its model block is unchanged", flows.add_pdk_models(mws, own) == own)
+    check(f"{name}: a testbench without one gets them, before .control",
+          m in added and added.index(m) < added.index(".control"))
+
 print(f"{'FAILED' if fails else 'ALL PASS'}: {len(fails)} failures")
 sys.exit(1 if fails else 0)

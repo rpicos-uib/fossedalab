@@ -208,8 +208,8 @@ cd = lib.path
 
 print("flows", flush=True)
 for tb in ("tb_memristor", "tb_crossbar4x4_wr"):
-    r = flows.simulate(ws, LIB, tb, echo=quiet)
-    numbers[tb] = simenv.parse_results(Path(r.log).read_text())
+    # the measurements are the setup's outputs (the testbench has none): Run nominal
+    numbers[tb] = simenv.run_nominal(ws, LIB, tb, echo=quiet).results[0].values
     rs = simenv.run_corners(ws, LIB, tb, echo=quiet)
     numbers[f"{tb}_corners"] = values_of(rs)
     shutil.copy(Path(rs.run_dir) / "waves.png", img / f"mem_{tb}_corners_waves.png")
@@ -277,7 +277,8 @@ for flow in ("drc", "lvs", "pex"):
     fw.destroy()
 
 for tb, setup, res, shots in (
-        ("tb_crossbar4x4_wr", "", rs_wr, (("Design variables", "mem_ade_variables"), ("Outputs", "mem_ade_outputs"),
+        ("tb_crossbar4x4_wr", "", rs_wr, (("Analyses", "mem_ade_analyses"), ("Design variables", "mem_ade_variables"),
+                                          ("Outputs", "mem_ade_outputs"),
                                           ("Corners", "mem_ade_corners"))),
         ("tb_crossbar4x4_wr", "layout", rs_lay, (("Views", "mem_ade_views_layout"),))):
     a = SimEnvWindow(root, ws, LIB, tb, setup)

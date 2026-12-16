@@ -394,8 +394,9 @@ class SimEnvWindow(tk.Toplevel):
         f = ttk.Frame(self.nb, padding=8)
         self.nb.add(f, text="Design variables")
         ttk.Label(f, style="Muted.TLabel", wraplength=900, text=(
-            "The .param values of the testbench. Change a value here to simulate with it, "
-            "without editing the schematic. Corners can override any of them.")).pack(anchor="w")
+            "The testbench's .param values, and any variable added here (FOSSEDAlab defines it in the "
+            "netlist: the schematic can use {name} with no .param of its own). Change a value here to "
+            "simulate with it, without editing the schematic. Corners can override any of them.")).pack(anchor="w")
         self.var_tree = self._tree(f, ("value",), ("Variable", "Value"), (200, 200))
         self._buttons(f, (("Add", self.var_add), ("Edit", self.var_edit), ("Delete", self.var_del),
                           ("Read from schematic", self.var_scan)))

@@ -605,7 +605,8 @@ def base_netlist(ws: Workspace, lib: str, cell: str, setup: Setup, out_dir: Path
     if setup.schematic:
         sch = ws.cell_dir(lib, cell) / setup.schematic
     net = flows.netlist(ws, lib, cell, out_dir, schematic=sch, echo=echo)
-    text = net.read_text(errors="replace")
+    text = flows.add_pdk_models(ws, net.read_text(errors="replace"))   # corners then switch its sections
+    net.write_text(text)
     b = setup.bindings()
     if any(x.view != views.SCHEMATIC for x in b.values()):
         # the variables first: the views' parameters may use them

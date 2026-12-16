@@ -123,6 +123,58 @@ def netlist(ws: Workspace, lib: str, cell: str, out_dir: Path | None = None,
     return produced
 
 
+# --- the PDK's models by default ------------------------------------------------------
+
+_MODELS_CACHE: dict[tuple[str, str], str] = {}
+_MODEL_LINE_RE = re.compile(r"^\s*\.(?:lib|include|inc)\s+['\"]?(\S+?)['\"]?(?:\s|$)", re.I | re.M)
+
+
+def pdk_models(ws: Workspace) -> str:
+    """The PDK's model lines (its description's ngspice.models), as a testbench's
+    model block gives them: xschem expands their Tcl variables ($::SKYWATER_MODELS,
+    $env(PDK_ROOT)...) with the PDK's xschemrc. Empty if they cannot be expanded."""
+
+    text = ws.pdk.models.strip()
+    if not text or "$" not in text:
+        return text
+    key = (ws.pdk.name, text)
+    if key not in _MODELS_CACHE:
+        rc, env = tools.xschem_setup(ws)
+        script = f'puts "FOSSEDALAB_MODELS<<[subst {{{text}}}]>>"; exit'
+        full_env = {**os.environ, "FOSSEDALAB_BATCH": "1", **env}
+        try:
+            out = subprocess.run(["xschem", "--rcfile", str(rc), "-q", "-x", "--command", script],
+                                 cwd=str(ws.root), env=full_env, capture_output=True, text=True,
+                                 errors="replace", timeout=60).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            out = ""
+        m = re.search(r"FOSSEDALAB_MODELS<<(.*?)>>", out, re.S)
+        _MODELS_CACHE[key] = m.group(1).strip() if m and "$" not in m.group(1) else ""
+    return _MODELS_CACHE[key]
+
+
+def has_pdk_models(ws: Workspace, text: str) -> bool:
+    """Does the netlist load any of the PDK's model files (any family's .lib)?"""
+
+    files = _MODEL_LINE_RE.findall(text)
+    return any(re.search(f.lib, path, re.I) for f in ws.pdk.families for path in files if f.lib)
+
+
+def add_pdk_models(ws: Workspace, text: str) -> str:
+    """The netlist with the PDK's models when it loads none of them: a testbench
+    simulates with its PDK by default, with no model block drawn by hand."""
+
+    if not ws.pdk.families or has_pdk_models(ws, text):
+        return text
+    models = pdk_models(ws)
+    if not models:
+        return text
+    block = f"* --- the PDK's models, added by FOSSEDAlab (the testbench has none) ---\n{models}\n"
+    m = re.search(r"^\s*\.control\b", text, re.M | re.I) or re.search(r"^\s*\.end\s*$", text, re.M | re.I)
+    pos = m.start() if m else len(text)
+    return text[:pos] + block + text[pos:]
+
+
 _EXPR_RE = re.compile(r"\{([^{}]*)\}")
 
 
@@ -254,12 +306,22 @@ def simulate(ws: Workspace, lib: str, cell: str, schematic: Path | None = None,
     except FlowError as e:
         res.summary = str(e)
         return res.save()
+    net.write_text(add_pdk_models(ws, net.read_text(errors="replace")))
     # the testbench's hierarchy configuration (Simulation Environment, tab Views)
     from . import simenv, views
     if setup or simenv.Setup.path(ws, lib, cell).is_file():
         su = simenv.Setup.load(ws, lib, cell, setup)
     else:
         su = simenv.Setup()
+    # what the Simulation Environment defines and the testbench does not: its design
+    # variables, and its analyses when the testbench has none of its own
+    from . import analyses as an
+    text = net.read_text(errors="replace")
+    new = simenv.add_missing_variables(text, su.variables)
+    if su.analyses and not an.sites(new):
+        new = an.apply(new, an.sync(su.analyses, new), f"{net.stem}.raw")
+    if new != text:
+        net.write_text(new)
     bindings = dict(su.bindings())
     for c in use_extracted or []:
         loc = next((k for k in bindings if k.split("/", 1)[1] == c), None) or views.key(_lib_of(ws, lib, c), c)

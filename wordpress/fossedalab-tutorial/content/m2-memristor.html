@@ -7,32 +7,32 @@ I(BE, TE) &lt;+ V(BE, TE) / Rmem
 dx/dt = (uv * Ron / D^2) * V(BE, TE) / Rmem   // x moves with the current, stops at 0 and 1</code></pre>
 <p>R<sub>ON</sub> = 100&nbsp;Ω, R<sub>OFF</sub> = 16&nbsp;kΩ, oxide thickness D = 10&nbsp;nm, and x starts at 0.1 (almost OFF: 14.4&nbsp;kΩ). A positive voltage from BE to TE turns it ON. The PDK's corner library sets R<sub>ON</sub> and R<sub>OFF</sub>: FF 20&nbsp;% lower, SS 20&nbsp;% higher.</p>
 
-<h3>2. A testbench</h3>
+<h3>2. A testbench: only the circuit</h3>
+<p>The testbench is what you draw: a source and the memristor. Nothing is typed into xschem. The PDK's models are added by FOSSEDAlab when it simulates, and the rest (the sine's amplitude, the analysis, what to measure, the corners) goes in the Simulation Environment.</p>
 <ol>
 <li>A library for this track: <em>File &gt; New library...</em>, <code>xbar</code>.</li>
 <li><em>File &gt; New cell...</em>, <code>tb_memristor</code>, tick <em>Schematic</em>.</li>
 <li><kbd>Insert</kbd>: from <code>openmemristorpdk_pr</code> the symbol <code>memristor_tio2_au.sym</code>; set <code>model=memristor_tio2_au</code> (<kbd>q</kbd>). Its BE goes to a net <code>be</code>, its TE to ground.</li>
-<li>From <code>devices</code>: a <code>vsource</code> V1 from <code>be</code> to ground, value <code>SIN(0 {amp} 1)</code>.</li>
-<li>Two code blocks (<code>code_shown.sym</code>): the models, <code>.lib $env(PDK_ROOT)/$env(PDK)/libs.tech/ngspice/models/openmemristorpdk.lib TT</code>, and the control block below. Two periods of the sine; then the peak current, and the current at half the peak voltage, once on the way up and once on the way down:</li>
+<li>From <code>devices</code>: a <code>vsource</code> V1 from <code>be</code> to ground, value <code>SIN(0 {amp} 1)</code>: a 1&nbsp;Hz sine whose amplitude is the design variable <code>amp</code>.</li>
+<li>Save.</li>
 </ol>
-<pre><code>.param amp=1.0
-.param temp=27
-.control
-save all
-tran 0.0005 2
-write tb_memristor.raw
-let i = -i(V1)
-meas tran ipk max i
-meas tran vpk max v(be)
-let half = vpk / 2
-meas tran i_up find i when v(be)=$&amp;half rise=1
-meas tran i_down find i when v(be)=$&amp;half fall=1
-.endc</code></pre>
-<p>Add a graph (<em>Simulation &gt; Graphs &gt; Add waveform graph</em>) and in it the current against the voltage: node <code>i(V1) -1 *</code>, sweep <code>be</code>.</p>
-<figure><img src="{{img}}/mem_xschem_tb_memristor.png" alt="The memristor testbench"><figcaption>The testbench, and the pinched loop after a simulation.</figcaption></figure>
+<div class="fl-note">Where the models come from: the PDK's description says which model file and section its testbenches load (<code>openmemristorpdk.lib</code>, section <code>TT</code>). A testbench made with <em>New testbench for this cell...</em> shows them in a code block; any other one gets them when it is simulated. The corners then switch the section.</div>
 
-<h3>3. Simulate</h3>
-<p><em>Simulate</em> (xschem's toolbar or the Library Manager). The results:</p>
+<h3>3. The Simulation Environment</h3>
+<p>Select <code>tb_memristor</code> and press <em>Sim. Environment</em>.</p>
+<ol>
+<li><em>Design variables</em> &gt; <em>Add</em>: <code>amp</code> = <code>1.0</code>.</li>
+<li><em>Analyses</em> &gt; <em>tran</em>: <em>Step</em> <code>0.5m</code>, <em>Stop time</em> <code>2</code>. Two periods of the sine.</li>
+<li><em>Outputs</em> &gt; <em>Add</em>, three times. The expression is in ngspice's language: <code>let i = -i(V1)</code> is the current into the memristor (ngspice counts V1's current into its + pin), then a <code>meas</code> takes one number from it. Scale <code>1e6</code>, unit <code>uA</code>.
+<table>
+<tr><th>Name</th><th>Expression</th><th>Label</th></tr>
+<tr><td><code>ipk</code></td><td><code>let i = -i(V1); meas tran ipk max i</code></td><td>Peak current</td></tr>
+<tr><td><code>i_up</code></td><td><code>let i = -i(V1); meas tran i_up find i when v(be)=0.5 rise=1</code></td><td>Current at 0.5 V, rising</td></tr>
+<tr><td><code>i_down</code></td><td><code>let i = -i(V1); meas tran i_down find i when v(be)=0.5 fall=1</code></td><td>Current at 0.5 V, falling</td></tr>
+</table>
+<p>As the waveform to plot for every run, <code>-i(V1)</code>.</p></li>
+<li><em>Save setup</em>, then <em>Run nominal</em>.</li>
+</ol>
 <table>
 <tr><th>Output</th><th>Value</th></tr>
 <tr><td>Peak current, ipk</td><td>{{v:m_ipk}}&nbsp;µA</td></tr>
@@ -40,8 +40,10 @@ meas tran i_down find i when v(be)=$&amp;half fall=1
 <tr><td>At 0.5&nbsp;V on the way down, i_down</td><td>{{v:m_idown}}&nbsp;µA</td></tr>
 </table>
 <p>The same voltage gives two currents: the memristor remembers. Going up, the current turns the device further ON; coming down, it is more ON than it was at the same voltage before. At 0&nbsp;V the current is 0 whatever the state: the loop is pinched.</p>
+<p>To see the loop, add a graph to the schematic (<em>Simulation &gt; Graphs &gt; Add waveform graph</em>) with the current against the voltage: node <code>i(V1) -1 *</code>, sweep <code>be</code>. Then <em>Simulate</em> (the Library Manager or xschem's toolbar): it uses the setup's variable and analysis.</p>
+<figure><img src="{{img}}/mem_xschem_tb_memristor.png" alt="The memristor testbench"><figcaption>The testbench, just the circuit, and the pinched loop after a simulation.</figcaption></figure>
 
 <h3>4. Corners</h3>
-<p>Open the Simulation Environment (<em>Sim. Environment</em> in the Library Manager). <em>Design variables</em>: <code>amp</code>. <em>Outputs</em>: <code>ipk</code>, <code>i_up</code>, <code>i_down</code> (<em>Read from schematic</em>). <em>Corners</em>: TT, FF and SS at 27&nbsp;°C. Run the corners: ipk is {{v:m_ipk_ff}}&nbsp;µA in FF and {{v:m_ipk_ss}}&nbsp;µA in SS.</p>
+<p><em>Corners</em>: TT, FF and SS at 27&nbsp;°C (the <em>Device</em> models), then <em>Run corners</em>. ipk is {{v:m_ipk_ff}}&nbsp;µA in FF and {{v:m_ipk_ss}}&nbsp;µA in SS.</p>
 <figure><img src="{{img}}/mem_tb_memristor_corners_waves.png" alt="The current at the three corners"><figcaption>The current at the three corners.</figcaption></figure>
 <div class="fl-note">Try it: set <code>amp</code> to 1.5. A resistor would give 1.5 times the current, {{v:m_ipk_amp15_lin}}&nbsp;µA; the memristor gives {{v:m_ipk_amp15}}&nbsp;µA, because the larger current moves its state further towards ON.</div>

@@ -22,8 +22,11 @@ column 1 see vw/2 (half selected) and the others 0. Then each row in turn is
 read at vr (TR seconds), with every column at 0: the current into each TE is
 the current of one cell of that row.
 
-The design variables are the voltages (vw, vr; the sine's amp): ngspice cannot
-use a .param in the .control block, so the times are numbers.
+The testbenches hold only the circuit: the models (the PDK's, added by
+FOSSEDAlab), the design variables (vw, vr; the sine's amp), the analysis, the
+measurements and the corners are all in the Simulation Environment's setup,
+so nothing is typed into xschem. The times are numbers: ngspice cannot use a
+.param in its control commands.
 """
 
 from __future__ import annotations
@@ -31,6 +34,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from .. import analyses as an
 from .. import hierarchy, pdks, templates, views, xschemfile
 from ..simenv import Corner, Output, Setup
 from ..workspace import Workspace
@@ -74,17 +78,14 @@ def use(ws: Workspace) -> Kit:
                      f"{OPENMEMRISTOR.device}")
 
 
-def _params(variables: dict) -> str:
-    """The design variables' defaults, as the testbench's own .param line."""
-    return " ".join(f"{k}={v}" for k, v in variables.items())
-
-
 def _builder(paths) -> xschemfile.SchematicBuilder:
     return xschemfile.SchematicBuilder(lambda ref: hierarchy.resolve_symbol(ref, paths))
 
 
-def _models(ws: Workspace) -> str:
-    return ws.pdk.models + "\n"
+def _tran(step: str, stop: str) -> an.Analysis:
+    a = an.Analysis.new("tran")
+    a.params.update({"tstep": step, "tstop": stop})
+    return a
 
 
 def _graph(x: int, y: int, w: int, h: int, props: dict[str, str]) -> str:
@@ -94,34 +95,14 @@ def _graph(x: int, y: int, w: int, h: int, props: dict[str, str]) -> str:
 
 # --- one memristor ---------------------------------------------------------------------------
 
-SINE_CONTROL = """
-.param {vars}
-.param temp=27
-.control
-save all
-tran {step} {stop}
-write {tb}.raw
-let i = -i(V1)
-meas tran ipk max i
-* the memory: at the same voltage (half the peak), the current on the way up and on the way down
-meas tran vpk max v(be)
-let half = vpk / 2
-meas tran i_up find i when v(be)=$&half rise=1
-meas tran i_down find i when v(be)=$&half fall=1
-.endc
-"""
-
-
 def tb_memristor_schematic(ws: Workspace, paths, tb: str = "tb_memristor") -> str:
     b = _builder(paths)
     b.device(KIT.device, 500, -300, {"name": "N1", "model": KIT.model}, {"BE": "be", "TE": "GND"})
     b.device("devices/vsource.sym", 250, -300, {"name": "V1", "value": f"SIN(0 {{amp}} {FREQ:g})"},
              {"p": "be", "m": "GND"})
-    b.code(0, 0, "MODELS", _models(ws), models=True)
-    control = (SINE_CONTROL.replace("{tb}", tb).replace("{vars}", _params(SINE_VARS)).replace("{step}", f"{0.5e-3 / FREQ:g}")
-               .replace("{stop}", f"{2 / FREQ:g}"))
-    b.code(0, 120, "NGSPICE", control)          # under MODELS: its .lib line is long
     b.lines.append("T {One memristor, a sine across it: the pinched I-V loop} 100 -560 0 0 0.4 0.4 {}")
+    b.lines.append("T {Models, analysis, measurements and corners: in the Simulation Environment} "
+                   "100 -100 0 0 0.3 0.3 {}")
     b.lines.append(_graph(700, -560, 600, 340, {
         "y1": "-1e-4", "y2": "1e-4", "divy": "4", "subdivy": "1", "x1": "-1", "x2": "1", "divx": "4",
         "subdivx": "1", "node": '"i(V1) -1 *"', "color": "4", "sweep": "be", "dataset": "-1",
@@ -129,14 +110,22 @@ def tb_memristor_schematic(ws: Workspace, paths, tb: str = "tb_memristor") -> st
     return b.text()
 
 
+# the current into the memristor: V1's current, which ngspice counts into its + pin
+I_MEM = "let i = -i(V1)"
+
+
 def sine_setup() -> Setup:
     fam = "device"
     return Setup(
         variables=dict(SINE_VARS),
+        analyses=[_tran(f"{0.5e-3 / FREQ:g}", f"{2 / FREQ:g}")],      # two periods
         outputs=[
-            Output("ipk", "Peak current", None, None, 1e6, "uA"),
-            Output("i_up", "Current at half the peak voltage, rising", None, None, 1e6, "uA"),
-            Output("i_down", "Current at half the peak voltage, falling", None, None, 1e6, "uA"),
+            Output("ipk", "Peak current", None, None, 1e6, "uA", f"{I_MEM}; meas tran ipk max i"),
+            # the memory: at the same voltage, the current on the way up and on the way down
+            Output("i_up", "Current at 0.5 V, rising", None, None, 1e6, "uA",
+                   f"{I_MEM}; meas tran i_up find i when v(be)=0.5 rise=1"),
+            Output("i_down", "Current at 0.5 V, falling", None, None, 1e6, "uA",
+                   f"{I_MEM}; meas tran i_down find i when v(be)=0.5 fall=1"),
         ],
         wave="-i(V1)",
         corners=[Corner(f"{s}_27", True, {fam: s}, 27) for s in ("TT", "FF", "SS")],
@@ -185,15 +174,9 @@ def _wr_sources(n: int) -> list[tuple[str, str, str]]:
     return out
 
 
-def wr_control(tb: str, n: int = 4) -> str:
-    # cell (i, j) is read in the middle of row i's read time, through TEj
-    meas = "\n".join(f"meas tran i{i}{j} find i(VTE{j}) at={_t(TW + (i - 0.5) * TR)}"
-                     for i, j in ((1, 1), (1, 2), (2, 1), (2, 2)))
-    return (f"\n.param {_params(WR_VARS)}\n.param temp=27\n.control\nsave all\n"
-            f"tran 0.2m {_t(TW + n * TR)}\nwrite {tb}.raw\n{meas}\n"
-            "* the read margin: the written cell against the worst cell that should read 0,\n"
-            "* a half-selected one (it was disturbed during the write)\n"
-            "let margin = i11 / i12\nprint margin\n.endc\n")
+def _read_at(i: int) -> str:
+    """The middle of row i's read time: when cell (i, j) is measured through TEj."""
+    return _t(TW + (i - 0.5) * TR)
 
 
 def tb_wr_schematic(ws: Workspace, paths, dut: str, tb: str, n: int = 4) -> str:
@@ -204,8 +187,10 @@ def tb_wr_schematic(ws: Workspace, paths, dut: str, tb: str, n: int = 4) -> str:
         col, row = (0, int(name[3:]) - 1) if name.startswith("VBE") else (1, int(name[3:]) - 1)
         b.device("devices/vsource.sym", 100 + 750 * col, -800 + 180 * row,
                  {"name": name, "value": value}, {"p": net, "m": "GND"})
-    b.code(0, 100, "MODELS", _models(ws), models=True)
-    b.code(0, 220, "NGSPICE", wr_control(tb, n))
+    # as New testbench for this cell gives it, without its ngspice block
+    b.code(0, 100, "MODELS", ws.pdk.models + "\n", models=True)
+    b.lines.append("T {Analysis, measurements and corners: in the Simulation Environment} "
+                   "100 0 0 0 0.3 0.3 {}")
     b.lines.append("T {Write cell (1,1) with the V/2 scheme, then read the rows one by one} 100 -900 0 0 0.4 0.4 {}")
     b.lines.append(_graph(1750, -900, 700, 380, {
         "y1": "0", "y2": "6e-4", "divy": "6", "subdivy": "1", "x1": "0", "x2": _t(TW + n * TR), "divx": "6",
@@ -218,12 +203,18 @@ def wr_setup() -> Setup:
     fam = "device"
     return Setup(
         variables=dict(WR_VARS),
+        analyses=[_tran("0.2m", _t(TW + 4 * TR))],
         outputs=[
-            Output("i11", "Read current, written cell (1,1)", None, None, 1e6, "uA"),
-            Output("i12", "Read current, half selected (1,2)", None, None, 1e6, "uA"),
-            Output("i21", "Read current, half selected (2,1)", None, None, 1e6, "uA"),
-            Output("i22", "Read current, unselected (2,2)", None, None, 1e6, "uA"),
-            Output("margin", "Read margin i11/i12", 10, None, 1.0, ""),
+            Output("i11", "Read current, written cell (1,1)", None, None, 1e6, "uA",
+                   f"meas tran i11 find i(VTE1) at={_read_at(1)}"),
+            Output("i12", "Read current, half selected (1,2)", None, None, 1e6, "uA",
+                   f"meas tran i12 find i(VTE2) at={_read_at(1)}"),
+            Output("i21", "Read current, half selected (2,1)", None, None, 1e6, "uA",
+                   f"meas tran i21 find i(VTE1) at={_read_at(2)}"),
+            Output("i22", "Read current, unselected (2,2)", None, None, 1e6, "uA",
+                   f"meas tran i22 find i(VTE2) at={_read_at(2)}"),
+            # the written cell against the worst cell that should read 0: a half-selected one
+            Output("margin", "Read margin i11/i12", 10, None, 1.0, "", "i11 / i12"),
         ],
         wave="i(VTE1)",
         corners=[Corner(f"{s}_27", True, {fam: s}, 27) for s in ("TT", "FF", "SS")],
