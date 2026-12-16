@@ -30,6 +30,7 @@
 </ul>
 <p>To change the table: click in any cell and type, or pick from the list. <em>Add corner</em> adds a column; click a corner's name, then <em>Copy corner</em> (a copy next to it, to modify) or <em>Delete corner</em>. <em>Standard set...</em> builds the classic table: the five sections × the temperatures you give (−40, 27, 125) × the supply values you give for a variable (leave it empty for none). The reference setup has the 15 corners of five sections × three temperatures.</p>
 <p>Press <strong>Run corners</strong>. The corners run in parallel (ngspice in batch, one per CPU core); the progress bar and the log show them finish.</p>
+<p><em>Run nominal</em> always uses the typical models, whatever the testbench's model block says; only <em>Run corners</em> uses other sections. The Reference chapter has a table of the models each kind of run uses.</p>
 
 <h3>5. Results</h3>
 <figure><img src="{{img}}/ade_corners_results.png" alt="Corner results"><figcaption>Corner results: one row per output, one column per corner, red where a specification fails. Clicking an output shows it per corner, with its limit.</figcaption></figure>

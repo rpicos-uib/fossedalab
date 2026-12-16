@@ -45,5 +45,6 @@ dx/dt = (uv * Ron / D^2) * V(BE, TE) / Rmem   // x moves with the current, stops
 
 <h3>4. Corners</h3>
 <p><em>Corners</em>: TT, FF and SS at 27&nbsp;°C (the <em>Device</em> models), then <em>Run corners</em>. ipk is {{v:m_ipk_ff}}&nbsp;µA in FF and {{v:m_ipk_ss}}&nbsp;µA in SS.</p>
+<p><em>Run nominal</em> and xschem's <em>Simulate</em> always use TT, the typical models; only <em>Run corners</em> uses FF and SS. openMemristorPDK has no Monte Carlo models.</p>
 <figure><img src="{{img}}/mem_tb_memristor_corners_waves.png" alt="The current at the three corners"><figcaption>The current at the three corners.</figcaption></figure>
 <div class="fl-note">Try it: set <code>amp</code> to 1.5. A resistor would give 1.5 times the current, {{v:m_ipk_amp15_lin}}&nbsp;µA; the memristor gives {{v:m_ipk_amp15}}&nbsp;µA, because the larger current moves its state further towards ON.</div>

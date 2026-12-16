@@ -69,6 +69,18 @@
 <tr><td><kbd>Ctrl</kbd>+<kbd>s</kbd></td><td>save</td><td><kbd>Ctrl</kbd>+<kbd>s</kbd></td><td>save</td></tr>
 </table>
 
+<h3>Which models a run uses</h3>
+<p>Every run of the Simulation Environment uses the PDK's typical models, except a corners run. This holds even if the testbench draws its own model block with another section.</p>
+<table>
+<tr><th>Run</th><th>Models</th></tr>
+<tr><td><em>Run nominal</em></td><td>Typical, at 27&nbsp;°C. If the testbench's model block says <code>mos_ss</code>, FOSSEDAlab switches it to <code>mos_tt</code>.</td></tr>
+<tr><td><em>Run corners</em></td><td>Each corner's sections from the <em>Corners</em> tab, at that corner's temperature.</td></tr>
+<tr><td><em>Monte Carlo</em></td><td>The typical section's statistical version: IHP SG13G2's <code>mos_tt</code> becomes <code>mos_tt_mismatch</code> (mismatch) or <code>mos_tt_stat</code> (process); SKY130's <code>tt</code> becomes <code>tt_mm</code> or <code>mc</code>. Not every PDK has one (openMemristorPDK has none).</td></tr>
+<tr><td><em>Parametric sweep</em></td><td>Typical, unless the sweep also runs the corners.</td></tr>
+<tr><td>xschem's <em>Simulate</em></td><td>What the testbench says: its own model block, or, if it has none, the PDK's typical models, which FOSSEDAlab adds.</td></tr>
+</table>
+<p>A testbench with no model block of its own gets the PDK's model lines when it is simulated (typical sections); corners and Monte Carlo then switch them like a drawn block. The first model family (the transistors) is always switched; another family (IHP's capacitors and resistors) only if the testbench loads it. To simulate one corner only, e.g. SS, run the corners with only that corner enabled.</p>
+
 <h3>The Simulation Environment's setup file</h3>
 <p>Everything the Simulation Environment window shows is saved in <code>&lt;testbench&gt;.simenv.json</code> next to the testbench's schematic. You never need to edit it by hand, but it is plain text, and it is sometimes quicker (e.g. to copy a corner table from one testbench to another):</p>
 <pre class="fl-nocopy"><code>{
