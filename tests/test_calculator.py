@@ -113,5 +113,47 @@ check("DC: crossing inside the sweep", got is not None and 0.79 < got < 0.81, f"
 got, _, errs = run("tb_opamp_ac", "ugf", {"sig": "v(nosuchnet)"})
 check("a wrong signal: no value, and the error says why", got is None and errs, f"{got} {errs}")
 
+# --- formulas of earlier results ("Combine results") ---
+sch_text = ws.view_path(LIB, "tb_opamp_ac", "schematic").read_text()
+res = calc.earlier_results(sch_text, [], ["op1", "ac1"])
+where = {r.name: r.plot for r in res}
+check("earlier results: the testbench's measurements and their plots",
+      where.get("vos") == "op1" and where.get("a0") == "ac1" and where.get("pm") == "ac1", str(where))
+check("combine is offered only with earlier results",
+      "combine" in {m.key for m in calc.measures_for(["ac1"], True)}
+      and "combine" not in {m.key for m in calc.measures_for(["ac1"])})
+check("a result of another plot gets its name", calc.qualify("vos * 1e3 + a0", res, "ac1") == "op1.vos * 1e3 + a0",
+      calc.qualify("vos * 1e3 + a0", res, "ac1"))
+check("names already qualified, functions and numbers stay",
+      calc.qualify("abs(op1.vos) + 1e6", res, "ac1") == "abs(op1.vos) + 1e6")
+
+
+def combine(cell, formula, outputs=(), setup_name=""):
+    setup = simenv.Setup.load(ws, LIB, cell, setup_name)
+    setup.outputs = list(outputs)
+    sch = ws.view_path(LIB, cell, "schematic")
+    plots = setup.plots(sch.read_text()) if setup.analyses else calc.analyses(sch.read_text())
+    r = calc.earlier_results(sch.read_text(), setup.outputs, plots)
+    m = calc.MEASURES["combine"]
+    o = simenv.Output("y", expr="; ".join(m.code("y", {"expr": calc.qualify(formula, r, plots[-1])}, plots)))
+    vals, errors = calc.try_output(ws, LIB, cell, setup, o)
+    return vals.get("y"), errors
+
+
+got, errs = combine("tb_opamp_ac", "ugf / 1e6")
+check("combine: the testbench's ugf / 1e6", close(got, ac["ugf"] / 1e6, 1e-6), f"{got} {errs}")
+got, errs = combine("tb_opamp_ac", "vos * 1e3")
+check("combine: a result of the op plot from the ac one (op1.vos)", close(got, ac["vos"] * 1e3, 1e-6),
+      f"{got} {errs}")
+mx = simenv.Output("vmax", expr="; ".join(calc.MEASURES["stat"].code(
+    "vmax", {"sig": "v(out)", "what": "max", "t1": "", "t2": ""}, ["tran1"])))
+mn = simenv.Output("vmin", expr="; ".join(calc.MEASURES["stat"].code(
+    "vmin", {"sig": "v(out)", "what": "min", "t1": "", "t2": ""}, ["tran1"])))
+other = simenv.Output("broken", expr="meas tran broken find v(nosuchnet) at=1u")
+got, errs = combine("tb_opamp_tran", "vmax - vmin", [mx, mn, other])
+_, allv, _ = run("tb_opamp_tran", "stat", {"sig": "v(out)", "what": "max", "t1": "", "t2": ""})
+check("combine: two earlier outputs (Try runs them first, not the others)",
+      got is not None and 0 < got < allv["x"] and not errs, f"{got} {errs}")
+
 print(f"{ok} passed, {bad} failed")
 sys.exit(1 if bad else 0)

@@ -32,6 +32,8 @@ class CalculatorWindow(tk.Toplevel):
         self.plots, self.volts, self.amps = calc.testbench_info(ws.view_path(lib, cell, "schematic"))
         if setup.analyses:      # with the changes made in the Simulation Environment
             self.plots = setup.plots(setup.schematic_text(ws, lib, cell))
+        # what a formula can use: the testbench's own measurements, the setup's outputs
+        self.results = calc.earlier_results(setup.schematic_text(ws, lib, cell), setup.outputs, self.plots)
         self.measure: calc.Measure | None = None
         self.vars: dict[str, tk.StringVar] = {}
         self.q: queue.Queue = queue.Queue()
@@ -106,7 +108,7 @@ class CalculatorWindow(tk.Toplevel):
             side="left")
 
     def _fill_list(self) -> None:
-        ms = calc.measures_for(self.plots)
+        ms = calc.measures_for(self.plots, bool(self.results))
         for a, label in calc.ANALYSES.items():
             group = [m for m in ms if m.analysis == a]
             if not group:
@@ -136,7 +138,9 @@ class CalculatorWindow(tk.Toplevel):
         for i, p in enumerate(m.params):
             ttk.Label(self.form, text=p.label).grid(row=i, column=0, sticky="w", pady=3, padx=(0, 10))
             var = tk.StringVar(value=p.default)
-            if p.kind in ("signal", "source"):
+            if p.kind == "formula":
+                w = self._formula(var)
+            elif p.kind in ("signal", "source"):
                 values = self.amps if p.kind == "source" else self.volts + self.amps
                 if p.default not in values and values:
                     var.set(self._guess(p.default, values))
@@ -164,6 +168,28 @@ class CalculatorWindow(tk.Toplevel):
         self.result.configure(text="")
         self._update_code()
 
+    def _formula(self, var: tk.StringVar) -> ttk.Frame:
+        """A formula, and the earlier results to pick from (a pick adds the name)."""
+
+        f = ttk.Frame(self.form)
+        ttk.Entry(f, textvariable=var, width=44, font=style.MONO).pack(side="left")
+        ttk.Label(f, text="  add:").pack(side="left")
+        labels = {f"{r.name}   ({'testbench' if r.source == 'testbench' else 'output'}, {r.plot})": r.name
+                  for r in self.results}
+        pick = ttk.Combobox(f, values=list(labels), width=30, state="readonly")
+        pick.pack(side="left")
+
+        def add(_e=None):
+            name = labels.get(pick.get())
+            if name:
+                cur = var.get().rstrip()
+                var.set(f"{cur} {name}".strip() if cur else name)
+                pick.set("")
+        pick.bind("<<ComboboxSelected>>", add)
+        if not var.get() and len(self.results) >= 2:
+            var.set(f"{self.results[-2].name} / {self.results[-1].name}")
+        return f
+
     @staticmethod
     def _guess(default: str, values: list[str]) -> str:
         """The testbench's net that looks like the default (v(out) -> v(vout)...)."""
@@ -184,7 +210,10 @@ class CalculatorWindow(tk.Toplevel):
         if not self.measure:
             return
         name = self.o["name"].get().strip() or self.measure.key
-        lines = self.measure.code(name, self._values(), self.plots)
+        values = self._values()
+        if "expr" in values and self.measure.analysis == calc.RESULTS:
+            values["expr"] = calc.qualify(values["expr"], self.results, self.plots[-1] if self.plots else "")
+        lines = self.measure.code(name, values, self.plots)
         self.code.delete("1.0", "end")
         self.code.insert("1.0", "\n".join(lines))
 

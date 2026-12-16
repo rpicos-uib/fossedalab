@@ -35,7 +35,17 @@ meas ac pm2_pu find pm2_p when pm2_g=0   * the phase where the gain is 0 dB
 <figure><img src="{{img}}/calc_slew.png" alt="The calculator: slew rate"><figcaption>Slew rate of the rising edge between 0.5 µs and 1.95 µs: {{v:calc_slew}} V/µs.</figcaption></figure>
 <p>{{v:calc_slew}} V/µs, against the testbench's {{v:srp}}: the calculator's 20 % and 80 % are of the step the output actually makes, slightly different from the input's 0.85 → 1.15 V.</p>
 
-<h3>5. What it knows</h3>
+<h3>5. Combining results</h3>
+<p>A measurement can also use results computed before it: the outputs above it in the <em>Outputs</em> tab, and what the testbench measures itself (here <code>a0</code>, <code>ugf</code>, <code>pm</code>, <code>vos</code>, <code>pdiss</code>). Under <em>Earlier results</em>, <em>Combine results</em> takes a formula of their names, with + − * / ^, parentheses and ngspice's functions (<code>abs</code>, <code>sqrt</code>, <code>log10</code>, <code>db</code>...). The <em>add</em> list offers the names, with the analysis each one comes from.</p>
+<p>Example: a figure of merit, the unity-gain frequency per watt of supply power. In <code>tb_opamp_ac</code>, choose <em>Combine results</em>; Formula <code>ugf / pdiss</code>; Name <code>fom</code>, Unit <code>MHz/mW</code>, Scale <code>1e-9</code> (Hz/W to MHz/mW); <em>Try it</em>.</p>
+<p>Each result belongs to the analysis that computed it; ngspice calls them plots: <code>op1</code>, <code>ac1</code>, <code>tran1</code>... The formula is computed after the testbench's last analysis (here <code>ac1</code>), so a result of another one is written with its plot's name. The calculator adds it; when you write a formula yourself in the <em>Outputs</em> tab's Expression, add it too (<code>ugf / op1.pdiss</code>), or ngspice answers <em>RHS invalid</em>.</p>
+<ul>
+<li><em>Try it</em> runs the outputs the formula uses first, then the formula.</li>
+<li><em>Add output</em> puts it at the end of the list, after the outputs it uses. Outputs run from top to bottom: if you move it with <em>Up</em>, keep it below them.</li>
+<li>Its limits, the corners and Monte Carlo work as for any other output: the formula is computed in every run.</li>
+</ul>
+
+<h3>6. What it knows</h3>
 <table>
 <tr><th>Analysis</th><th>Measurements</th></tr>
 <tr><td>Operating point</td><td>a voltage, a current or any expression of them; the power a supply delivers (−V·I)</td></tr>
@@ -43,5 +53,6 @@ meas ac pm2_pu find pm2_p when pm2_g=0   * the phase where the gain is 0 dB
 <tr><td>AC</td><td>gain at a frequency (DC gain); unity-gain frequency; −3 dB bandwidth; frequency where the gain is a given value; phase at a frequency; phase margin; gain margin; peak gain</td></tr>
 <tr><td>Transient</td><td>value at a time; maximum, minimum, peak-to-peak, average, RMS, integral in a window; rise and fall time (10–90 % or 20–80 %); slew rate; delay between two signals; overshoot; settling time into a band; frequency of an oscillation</td></tr>
 <tr><td>Noise</td><td>input-referred and output noise density at a frequency</td></tr>
+<tr><td>Earlier results</td><td>a formula of the outputs above it and of what the testbench measures (ratios, differences, figures of merit)</td></tr>
 </table>
 <div class="fl-note">When <em>Try it</em> says <em>No value</em>, the reason follows: a signal that does not exist (<code>no such vector</code>), or an event that never happens in the simulated range (the gain never reaches 0 dB, the edge is outside the window...). ngspice prints 0 for a measurement that failed; the calculator, and every run of the Simulation Environment, discard it.</div>

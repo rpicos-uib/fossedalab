@@ -358,6 +358,29 @@ for cell, key, vals, shot in (("tb_opamp_ac", "pm", {}, "calc_pm"),
         grab_tk(se, "calc_outputs", root)
     c.destroy() if c.winfo_exists() else None
     se.destroy()
+# a formula of earlier results: unity-gain frequency per watt (ugf in ac1, pdiss in op1)
+se = SimEnvWindow(root, ws, LIB, "tb_opamp_ac")
+se.geometry("1180x880+0+0")
+se.select_tab("Outputs")
+c = se.open_calculator()
+c.geometry("1180x800+0+0")
+pump(root, 0.5)
+c.tree.selection_set("combine")
+pump(root, 0.5)
+c.vars["expr"].set("ugf / pdiss")
+c.o["name"].set("fom")
+c.o["label"].set("UGF per supply power")
+c.o["unit"].set("MHz/mW")
+c.o["scale"].set("1e-9")
+c.try_it()
+t0 = time.time()
+while c.busy and time.time() - t0 < 300:
+    pump(root, 0.3)
+pump(root, 0.5)
+calc_numbers["combine"] = c.result.cget("text")
+grab_tk(c, "calc_combine", root)
+c.destroy()
+se.destroy()
 numbers["calculator"] = calc_numbers
 
 # chapter 8.2: the testbench's analyses changed and one added, and a parametric

@@ -23,8 +23,10 @@ from typing import Callable
 
 from . import analyses as an
 
+RESULTS = "results"            # the group of measurements made from earlier results
+
 ANALYSES = {"op": "Operating point", "dc": "DC sweep", "ac": "AC (frequency)",
-            "tran": "Transient (time)", "noise": "Noise"}
+            "tran": "Transient (time)", "noise": "Noise", RESULTS: "Earlier results"}
 
 
 @dataclass
@@ -259,7 +261,92 @@ def _noise(n: str, v: dict, vec: str) -> list[str]:
             f"{vec}[{n}_k]"]
 
 
+MEASURES_LIST.append(
+    Measure("combine", RESULTS, "Combine results",
+            "A formula of results computed before this one: the outputs above it in the Outputs tab, and "
+            "what the testbench itself measures. For example i11 / i12 (a ratio), a0 - 6 or ugf / 1e6. "
+            "Use + - * / ^, parentheses and ngspice's functions (abs, sqrt, log10, db...).",
+            [Param("expr", "Formula", "formula", "", hint=(
+                "Pick a result to add its name. A result of another analysis is written with its plot "
+                "(ac1.a0): the calculator adds it. The output is added at the end of the list, so after "
+                "the results it uses."))],
+            lambda n, v: [v["expr"]], "Result", ""))
+
 MEASURES = {m.key: m for m in MEASURES_LIST}
+
+
+# --- earlier results ----------------------------------------------------------------------
+
+@dataclass
+class Result:
+    """A value computed before a new output: by the testbench or by an output."""
+
+    name: str
+    plot: str                    # the ngspice plot that holds it ('' = not known)
+    source: str                  # "testbench" or "output"
+
+
+def earlier_results(schematic_text: str, outputs: list, plots: list[str]) -> list[Result]:
+    """What a new output can use: the names the testbench's .control block
+    measures (meas, print), then the setup's own outputs, in order, each with
+    the plot it is computed in. An output with no setplot of its own is
+    computed in the plot that is current after the analyses (the last one)."""
+
+    out: list[Result] = []
+    seen: set[str] = set()
+    count: dict[str, int] = {}
+    for site in an.sites(schematic_text):
+        w = site.cmd.split()[0].lower().lstrip(".")
+        if w == "meas":
+            continue
+        count[w] = count.get(w, 0) + (2 if w == "noise" else 1)
+        plot = f"{w}{count[w]}"
+        for name in site.measures:
+            if name.lower() not in seen:
+                seen.add(name.lower())
+                out.append(Result(name, plot, "testbench"))
+    last = plots[-1] if plots else ""
+    for o in outputs:
+        if not o.expr.strip() or o.name.lower() in seen:
+            continue
+        plot = last
+        for st in o.statements():
+            m = re.match(r"setplot\s+(\w+)$", st, re.I)
+            if m and not m.group(1).startswith("$"):
+                plot = m.group(1)
+        seen.add(o.name.lower())
+        out.append(Result(o.name, plot, "output"))
+    return out
+
+
+def qualify(formula: str, results: list[Result], here: str) -> str:
+    """Write each result of another plot with its plot's name: a0 -> ac1.a0
+    when the formula is computed in tran1. Names already qualified stay."""
+
+    where = {r.name.lower(): r.plot for r in results}
+
+    def repl(m: re.Match) -> str:
+        plot = where.get(m.group(1).lower())
+        if not plot or not here or plot == here:
+            return m.group(1)
+        return f"{plot}.{m.group(1)}"
+    return re.sub(r"(?<![\w.$&])([A-Za-z_]\w*)\b(?!\s*\()(?!\.)", repl, formula)
+
+
+def depends_on(output, outputs: list) -> list:
+    """The outputs ``output`` uses (and those they use), in the setup's order."""
+
+    by = {o.name.lower(): o for o in outputs}
+    need: set[str] = set()
+    todo = [output]
+    while todo:
+        o = todo.pop()
+        for w in re.findall(r"[A-Za-z_]\w*", o.expr):
+            w = w.lower()
+            if w in by and w not in need and w != output.name.lower():
+                need.add(w)
+                todo.append(by[w])
+    return [o for o in outputs if o.name.lower() in need]
 
 
 # --- what the testbench offers -------------------------------------------------------------
@@ -286,8 +373,10 @@ def testbench_info(sch: Path) -> tuple[list[str], list[str], list[str]]:
     return analyses(text), v, i
 
 
-def measures_for(plots: list[str]) -> list[Measure]:
-    have = {re.sub(r"\d+$", "", p) for p in plots}
+def measures_for(plots: list[str], results: bool = False) -> list[Measure]:
+    """The measurements for these plots; ``results``: there are earlier results to combine."""
+
+    have = {re.sub(r"\d+$", "", p) for p in plots} | ({RESULTS} if results else set())
     return [m for m in MEASURES_LIST if m.analysis in have]
 
 
@@ -300,7 +389,8 @@ def try_output(ws, lib: str, cell: str, setup, output, echo=None) -> tuple[dict[
     import copy
     from . import simenv
     s = copy.deepcopy(setup)
-    s.outputs = [output]
+    # the outputs it uses run first (a formula of earlier results)
+    s.outputs = [o for o in depends_on(output, s.outputs) if o.name != output.name] + [output]
     s.wave = ""
     d = ws.sim_dir(lib, cell) / "calculator"
     import shutil
