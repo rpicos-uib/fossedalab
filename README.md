@@ -269,6 +269,63 @@ bin/fossedalab selftest
 tests/run_all.sh                  # everything, on private Xvfb displays
 ```
 
+## On your own Windows 11 PC (WSL2)
+
+**Untested:** not yet tried on a Windows PC.
+Not needed to use a course server: X2Go has a Windows client (tutorial, chapter 1).
+This is for working without a server. FOSSEDAlab runs in WSL2, Windows' own
+Linux, whose WSLg shows Linux windows on the Windows desktop; the tools run in
+the IIC-OSIC-TOOLS image with Podman, as on a Linux workstation.
+
+Needs: Windows 11 with virtualization on (Task Manager > Performance > CPU:
+"Virtualization: Enabled"), 30 GB free on C: (the image alone takes about 15 GB),
+8 GB of RAM (16 GB better).
+
+1. WSL and Ubuntu. In PowerShell as administrator, then restart Windows:
+   ```
+   wsl --install -d Ubuntu-24.04
+   ```
+   Open *Ubuntu 24.04* from the Start menu, choose a user name and password. If WSL
+   was already installed: `wsl --update` in PowerShell.
+2. Podman and git, and a check that Linux windows appear (`xeyes` opens a window):
+   ```
+   sudo apt update
+   sudo apt install -y podman git x11-apps
+   xeyes
+   ```
+3. FOSSEDAlab, and its settings (the workspace will be `~/fossedalab`, so the
+   program goes to another folder):
+   ```
+   git clone https://github.com/rpicos-uib/fossedalab.git ~/fossedalab-app
+   cat > ~/.fossedalab.conf <<'CONF'
+   FOSSEDALAB_RUNTIME=podman
+   FOSSEDALAB_BINDS="/home /mnt/wslg"
+   CONF
+   cat >> ~/.bashrc <<'RC'
+   export FOSSEDALAB_CONF=$HOME/.fossedalab.conf
+   export PATH=$HOME/fossedalab-app/bin:$PATH
+   RC
+   source ~/.bashrc
+   ```
+   (`/mnt/wslg` holds WSLg's display socket: the tools in the container need it.)
+4. The tool image (about 15 GB; from 20 minutes to an hour):
+   ```
+   podman pull docker.io/hpretl/iic-osic-tools:latest
+   ```
+5. Check, then start:
+   ```
+   fossedalab selftest
+   fossedalab
+   ```
+
+Keep the designs in the Linux home (`~/fossedalab`), not under `/mnt/c`: much
+faster. Windows sees them in the Explorer at `\\wsl$\Ubuntu-24.04\home\<user>`.
+To update: `cd ~/fossedalab-app && git pull` (and `podman pull` again for a new image).
+No windows? `echo $DISPLAY` must say `:0`; run `wsl --update` and
+`wsl --shutdown` in PowerShell, then open Ubuntu again. WSL takes at most half
+the RAM: for big Monte Carlo runs, raise it in `%UserProfile%\.wslconfig`
+(`[wsl2]` then `memory=12GB`).
+
 ## The tutorial's example
 
 `fossedalab example opamp` writes the reference library `opamp_tut`: a two-stage
@@ -316,6 +373,7 @@ its zip: `bash tests/server_shots.sh [--live]` from the clone.
   example library, who may apply) in throwaway CentOS 7 (bash 4.2), Rocky
   Linux 9 and Ubuntu 24.04 containers; `tests/test_courses_gui.py` drives the
   Supervisor's course windows.
+- Not tested yet: the Windows 11 (WSL2) procedure above.
 - Not tested here: the real 15 GB image under Apptainer on SL7's 3.10 kernel
   (step 30) and step 60. Run `install.sh 30 60` on the server; step 60 is
   the self-test above.
