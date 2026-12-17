@@ -22,7 +22,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from . import config, pdks, tools
+from . import cancel, config, pdks, tools
 from .workspace import Workspace
 
 Echo = Callable[[str], None]
@@ -67,22 +67,35 @@ def run(argv: list[str], cwd: Path, log: Path, echo: Echo | None = None,
     full_env["FOSSEDALAB_BATCH"] = "1"
     if env:
         full_env.update(env)
+    tok = cancel.current()              # a job of the MCP server that may be cancelled
+    if tok and tok.cancelled:
+        raise FlowError("cancelled")
     with open(log, "a") as f:
         f.write(f"$ cd {cwd}\n$ {' '.join(argv)}\n")
         echo(f"$ {' '.join(argv)}")
         proc = subprocess.Popen(argv, cwd=str(cwd), env=full_env, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True,
-                                errors="replace")
-        start = time.time()
-        assert proc.stdout is not None
-        for line in proc.stdout:
-            f.write(line)
-            echo(line.rstrip("\n"))
-            if timeout and time.time() - start > timeout:
-                proc.kill()
-                echo("fossedalab: timeout, process killed")
-                break
-        return proc.wait()
+                                errors="replace", start_new_session=bool(tok))
+        if tok:
+            tok.add(proc)
+        try:
+            start = time.time()
+            assert proc.stdout is not None
+            for line in proc.stdout:
+                f.write(line)
+                echo(line.rstrip("\n"))
+                if timeout and time.time() - start > timeout:
+                    proc.kill()
+                    echo("fossedalab: timeout, process killed")
+                    break
+            code = proc.wait()
+        finally:
+            if tok:
+                tok.discard(proc)
+        if tok and tok.cancelled:
+            f.write("fossedalab: cancelled\n")
+            raise FlowError("cancelled")
+        return code
 
 
 def _fresh(d: Path) -> Path:

@@ -14,7 +14,8 @@ from dataclasses import dataclass, field
 
 from .. import __version__
 from ..workspace import Workspace
-from . import record, teaching, tools_read, tools_run
+from . import record, teaching, tools_jobs, tools_read, tools_run
+from .jobs import Jobs
 from .protocol import Server, Tool, ToolError, text
 
 
@@ -27,6 +28,7 @@ class Context:
     blocked: str = ""           # why every tool refuses ('' = it works)
     record: record.Record | None = None
     told: bool = False          # the notice went out in a tool result
+    jobs: Jobs | None = None    # background runs (one at a time)
 
 
 def build(ws: Workspace, allow_edit: bool = False, allow_destructive: bool = False) -> tuple[Server, Context]:
@@ -93,6 +95,8 @@ def build(ws: Workspace, allow_edit: bool = False, allow_destructive: bool = Fal
 
     tools_read.register(server, ctx)
     tools_run.register(server, ctx)
+    ctx.jobs = ctx.jobs or Jobs(ws.setup_dir / "jobs")
+    tools_jobs.register(server, ctx)
     server.add(Tool("add_note",
                     "Write one sentence into FOSSEDAlab's record of this session: what the person asked you to do. "
                     "Call it for each new request. The record is part of the workspace (students: their teacher "
@@ -112,5 +116,9 @@ def main(ws: Workspace, allow_edit: bool = False, allow_destructive: bool = Fals
     inp = io.TextIOWrapper(sys.stdin.buffer, encoding="utf-8", errors="replace")
     server, ctx = build(ws, allow_edit, allow_destructive)
     print(f"fossedalab mcp: workspace {ws.root}" + (f" -- {ctx.blocked}" if ctx.blocked else ""), file=sys.stderr)
-    server.serve(inp, out)
+    try:
+        server.serve(inp, out)
+    finally:
+        if ctx.jobs:
+            ctx.jobs.shutdown()          # the client went away: stop what runs
     return 0

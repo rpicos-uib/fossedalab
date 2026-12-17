@@ -105,22 +105,30 @@ def _run_dir(ws: Workspace, lib: str, cell: str, kind: str, setup: str) -> Path:
     return ws.sim_dir(lib, cell) / (f"{kind}.{setup}" if setup else kind)
 
 
+def record_result(ctx, tool: str, testbench: str, summary: dict, **extra) -> None:
+    """The numbers of a run, in the record (what the supervisor shows)."""
+    if not ctx.record:
+        return
+    keep = {k: summary[k] for k in ("kind", "status", "summary", "runs", "failed_runs", "yield",
+                                    "statistics", "measurements", "value", "errors", "violations")
+            if k in summary}
+    rows = summary.get("rows") or []
+    if len(rows) == 1:
+        keep["values"] = {k: v for k, v in rows[0].items() if k not in ("run",)}
+    elif rows:                       # corners, sweeps: which runs miss a spec
+        keep["failing_runs"] = [r["run"] for r in rows if r.get("meets_specs") is False or not r["ok"]][:30]
+    ctx.record.write("result", tool=tool, testbench=testbench, **keep, **extra)
+
+
 def register(server, ctx) -> None:
     ws: Workspace = ctx.ws
 
     def note_result(tool: str, testbench: str, summary: dict) -> None:
-        """The numbers of a run, in the record (what the supervisor shows)."""
-        if not ctx.record:
-            return
-        keep = {k: summary[k] for k in ("kind", "status", "summary", "runs", "failed_runs", "yield",
-                                        "statistics", "measurements", "value", "errors") if k in summary}
-        rows = summary.get("rows") or []
-        if len(rows) == 1:
-            keep["values"] = {k: v for k, v in rows[0].items() if k not in ("run",)}
-        ctx.record.write("result", tool=tool, testbench=testbench, **keep)
+        record_result(ctx, tool, testbench, summary)
 
     def simulate(lib: str, cell: str, setup: str = "", how: str = "setup", with_charts: bool = True):
         _cell(ws, lib, cell)
+        ctx.jobs.busy_error()
         if how == "testbench":
             res = flows.simulate(ws, lib, cell, setup=setup, echo=lambda s: None)
             log = Path(res.log).read_text(errors="replace") if res.log and Path(res.log).is_file() else ""
@@ -171,6 +179,7 @@ def register(server, ctx) -> None:
         _cell(ws, lib, cell)
         if not formula.strip():
             raise ToolError("evaluate_output: the formula is empty")
+        ctx.jobs.busy_error()
         s = _setup(ws, lib, cell, setup)
         o = simenv.Output(name=name, expr=formula)
         try:

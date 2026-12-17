@@ -337,9 +337,10 @@ claude mcp add fossedalab -- /opt/fosslab/bin/fossedalab-run fossedalab mcp -w ~
 
 - **Read and run by default.** The assistant sees the libraries, cells,
   hierarchy, schematics and setups, runs a testbench (the nominal run with its
-  outputs and specs, or the testbench as drawn), tries a measurement, and reads
-  earlier results with their charts. Corners, Monte Carlo, sweeps and the flows
-  come in the next steps of `docs/design-mcp.md`. It changes nothing
+  outputs and specs, or the testbench as drawn), tries a measurement, runs
+  corners, Monte Carlo, sweeps, projects, DRC, LVS and PEX, and reads the
+  results with their charts. Long runs are background jobs, one at a time,
+  that it can follow and cancel. It changes nothing
   unless the server is started with `--allow-edit` (`--allow-destructive`
   also allows deleting, renaming and importing).
 - **A learning tool.** The server asks the assistant to explain each run,

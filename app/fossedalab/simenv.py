@@ -55,7 +55,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from . import analyses as an, flows, pdks, views
+from . import analyses as an, cancel, flows, pdks, views
 from .workspace import Workspace
 
 Echo = Callable[[str], None]
@@ -505,12 +505,25 @@ def _run_job(work: Path, name: str, netlist: str, seed: int | None) -> JobResult
     d.mkdir(parents=True, exist_ok=True)
     net = d / "netlist.spice"
     net.write_text(netlist)
+    tok = cancel.current()              # a job of the MCP server that may be cancelled
+    if tok and tok.cancelled:
+        return JobResult(name, {}, False, "cancelled", seed)
+    p = subprocess.Popen(["ngspice", "-b", net.name], cwd=d, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                         text=True, stdin=subprocess.DEVNULL, errors="replace", start_new_session=bool(tok))
+    if tok:
+        tok.add(p)
     try:
-        p = subprocess.run(["ngspice", "-b", net.name], cwd=d, capture_output=True, text=True,
-                           timeout=1800, stdin=subprocess.DEVNULL, errors="replace")
-        log = p.stdout + p.stderr
+        out, err = p.communicate(timeout=1800)
+        log = out + err
     except subprocess.TimeoutExpired:
+        p.kill()
+        p.communicate()
         return JobResult(name, {}, False, "timeout", seed)
+    finally:
+        if tok:
+            tok.discard(p)
+    if tok and tok.cancelled:
+        return JobResult(name, {}, False, "cancelled", seed)
     (d / "ngspice.log").write_text(log)
     errors = [ln for ln in log.splitlines() if re.match(r"^\s*(Error|ERROR)\b", ln)]
     vals = parse_results(log)

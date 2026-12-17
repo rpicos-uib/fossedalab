@@ -46,6 +46,16 @@ LEARN: dict[str, tuple[str, str]] = {
     "list_results": ("corners", "Simulation Environment, tab Results; Cell > Results for DRC/LVS/PEX and the "
                                 "simulation log"),
     "get_result": ("corners", "Simulation Environment, tab Results (the table, the charts, results.csv)"),
+    "run_corners": ("corners", "Simulation Environment, tab Corners > Run corners; the table and bar charts: "
+                               "tab Results"),
+    "run_montecarlo": ("montecarlo", "Simulation Environment, tab Monte Carlo > Run Monte Carlo; histograms: "
+                                     "tab Results"),
+    "run_sweep": ("analyses-sweeps", "Simulation Environment, tab Parametric sweep > Run sweep"),
+    "run_project": ("projects", "Projects > Projects window... > Run project (or Run this step)"),
+    "run_drc": ("verification", "Cell > Run > DRC; the errors: Cell > Results > DRC errors in KLayout"),
+    "run_lvs": ("verification", "Cell > Run > LVS; the report: Cell > Results > LVS report in KLayout"),
+    "run_pex": ("postlayout", "Cell > Run > PEX (parasitic extraction); then Cell > Run > Simulate with "
+                              "extracted views..."),
     "add_note": ("", ""),
 }
 

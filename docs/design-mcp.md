@@ -2,7 +2,7 @@
 
 Status: **draft**. The user answered the open questions on 2026-12-17: it is for anybody, it is read+run by default,
 it keeps a record of the assistant's work that the supervisor can check (and it tells the students so), and it gets a tutorial page.
-Step 1 is committed (d61ccca); step 2 is implemented (not committed); see HANDOFF.md.
+Steps 1-2 are committed (d61ccca, 941f2b2); step 3 is implemented (not committed); see HANDOFF.md.
 
 ## Goal
 An AI assistant (Claude Code, Claude Desktop or any MCP client) can work in a FOSSEDAlab workspace the way
@@ -69,7 +69,9 @@ content as well, so the assistant can see them.
 | `job_status`, `job_log`, `job_cancel` | `mcp/jobs.py` | state, progress lines, last N lines of the log |
 
 Jobs: each one has an id, a folder `<workspace>/.fossedalab/jobs/<id>/` (log, `result.json`) and a `cancel` that
-kills its process group. Only **one heavy job at a time** per server: ammon has little RAM, and SKY130 MC takes
+kills its process group. (Implemented with `cancel.py`: a token that `flows.run` and `simenv._run_job` check; the GUI never
+sets one. Job tools wait up to `wait` seconds, default 20, and answer with the result if it is done by then.
+Requests are handled one after another, so a `job_cancel` waits behind a call that is waiting.) Only **one heavy job at a time** per server: ammon has little RAM, and SKY130 MC takes
 minutes. A second request gets "busy, job X running" back. It does not queue.
 
 **Change (only with `--allow-edit`; reversible)**

@@ -33,6 +33,9 @@ fi
 echo "== PDK descriptions (share/pdks)"
 "$RUN" python3 "$HERE/test_pdks.py" > "$TMP/pdks.txt" || fail=1
 grep -v '^PASS' "$TMP/pdks.txt"
+echo "== the MCP server (fossedalab mcp: protocol, tools, jobs, record, exam switch)"
+"$RUN" python3 "$HERE/test_mcp.py" "$TMP/mcp" > "$TMP/mcp.txt" 2>&1 || fail=1
+grep -E '^FAIL|ALL PASS|FAILED' "$TMP/mcp.txt"
 echo "== self-test (tools + full IHP flow)"
 "$RUN" bash -c "cd $TMP && python3 -m fossedalab selftest --dir $TMP" || fail=1
 echo "== self-test of the other PDKs (corners, Monte Carlo, DRC, LVS, PEX)"

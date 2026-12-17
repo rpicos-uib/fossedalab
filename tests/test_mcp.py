@@ -67,8 +67,8 @@ def init(i=1, version="2025-06-18"):
 INITD = {"jsonrpc": "2.0", "method": "notifications/initialized"}
 
 
-def call(i, name, **args):
-    return {"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": {"name": name, "arguments": args}}
+def call(i, tool_, **args):
+    return {"jsonrpc": "2.0", "id": i, "method": "tools/call", "params": {"name": tool_, "arguments": args}}
 
 
 def texts(reply):
@@ -89,7 +89,7 @@ def payload(reply):
 W = T / "ws"
 r = fl("-w", str(W), "init")
 check("workspace created", r.returncode == 0, r.stderr[-300:])
-r = fl("-w", str(W), "example", "opamp", "--no-layout")
+r = fl("-w", str(W), "example", "opamp")              # with the layout: DRC, LVS, PEX
 check("op-amp example installed", r.returncode == 0, r.stderr[-300:])
 
 # --- protocol --------------------------------------------------------------------------
@@ -121,7 +121,9 @@ check("ping", rep[2].get("result") == {})
 names = {t["name"] for t in rep[3]["result"]["tools"]}
 check("tools/list: the read and run tools and add_note",
       {"workspace_info", "list_cells", "get_hierarchy", "read_view", "get_setup", "add_note",
-       "simulate", "evaluate_output", "list_results", "get_result"} <= names, names)
+       "simulate", "evaluate_output", "list_results", "get_result", "run_corners", "run_montecarlo",
+       "run_sweep", "run_project", "run_drc", "run_lvs", "run_pex", "job_status", "job_log", "job_cancel"} <= names,
+      names)
 check("tools/list: no change tool without --allow-edit", not any(n.startswith(("set_", "new_", "delete")) for n in names))
 check("unknown method: -32601", rep[4].get("error", {}).get("code") == -32601)
 
@@ -199,11 +201,96 @@ check("get_result: a run that is not there, in words", rep2[9]["result"]["isErro
       and "run it first" in texts(rep2[9])[-1])
 check("simulate: an unknown setup, in words", rep2[10]["result"]["isError"] and "nosuch" in texts(rep2[10])[-1])
 
+# --- step 3: jobs ----------------------------------------------------------------------
+OP = dict(lib="opamp_tut", cell="opamp")
+rep3, _, _ = session(W, [
+    init(),
+    call(2, "run_corners", wait=120, **TB),
+    call(3, "run_montecarlo", runs=20, wait=0, **TB),
+    call(4, "run_corners", **TB),
+    call(5, "simulate", **TB),
+    call(6, "job_status", wait=120),
+    call(7, "run_drc", wait=120, **OP),
+    call(8, "run_lvs", wait=120, **OP),
+    call(9, "run_pex", wait=120, **OP),
+    call(10, "run_project", name="opamp_char", wait=120),
+    call(11, "run_montecarlo", runs=1000, wait=1, with_charts=False, **TB),
+    call(12, "job_cancel"),
+    call(13, "job_status", wait=0),
+    call(14, "job_status", job="nosuch"),
+    call(15, "run_montecarlo", variation="nosuch", **TB),
+    call(16, "run_sweep", **TB),
+    call(17, "run_project", name="nosuch"),
+])
+
+
+def job_json(reply):
+    """The job status line and the result object of a job tool's answer."""
+    objs = []
+    for t in texts(reply):
+        try:
+            objs.append(json.loads(t))
+        except ValueError:
+            pass
+    st = next((o for o in objs if "job" in o), {})
+    res = next((o for o in objs if "job" not in o), st.get("result"))
+    return st, res
+
+
+st, co = job_json(rep3[2])
+rows = {r["run"]: r for r in (co or {}).get("rows", [])}
+check("run_corners: done within the wait", st.get("state") == "done", st)
+check("run_corners: 15 corners", len(rows) == 15 and "tt_27C" in rows, list(rows))
+check("run_corners: tt_27C is the nominal (A0 57.6 dB)", abs(rows.get("tt_27C", {}).get("a0", 0) - 57.61) < 0.05)
+check("run_corners: yield against the specs", 0 <= co.get("yield", -1) <= 1)
+check("run_corners: bar charts as images", sum(c["type"] == "image" for c in rep3[2]["result"]["content"]) >= 1)
+st3, _ = job_json(rep3[3])
+check("run_montecarlo wait=0: a running job id", st3.get("state") == "running" and st3.get("job", "").startswith("montecarlo"))
+check("one job at a time: corners refused", rep3[4]["result"]["isError"] and "busy" in texts(rep3[4])[-1])
+check("one job at a time: simulate refused", rep3[5]["result"]["isError"] and "busy" in texts(rep3[5])[-1])
+st6, mc = job_json(rep3[6])
+check("job_status: the Monte Carlo finished", st6.get("state") == "done" and st6.get("progress") == "20/20", st6)
+check("Monte Carlo: statistics of 20 samples", (mc or {}).get("statistics", {}).get("vos", {}).get("n") == 20,
+      (mc or {}).get("statistics"))
+check("Monte Carlo: histograms as images", sum(c["type"] == "image" for c in rep3[6]["result"]["content"]) >= 1)
+for i, flow, word in ((7, "drc", "DRC clean"), (8, "lvs", "LVS clean"), (9, "pex", "")):
+    s, r = job_json(rep3[i])
+    res = r or s.get("result", {})
+    check(f"run_{flow}: pass", s.get("state") == "done" and res.get("status") == "pass" and word in res.get("summary", ""),
+          res.get("summary"))
+s, pr = job_json(rep3[10])
+pr = pr or s.get("result", {})
+check("run_project: opamp_char's four steps", len(pr.get("steps_run", []) + pr.get("steps_reused", [])) == 4, pr.keys())
+check("run_project: the offset within spec", any(r["step"] == "offset" and r["output"] == "vos" and r["pass"]
+                                                 for r in pr.get("table", [])))
+s12, _ = job_json(rep3[12])
+done_, total = (s12.get("progress", "0/0").split("/") + ["0"])[:2]
+check("job_cancel: cancelled", s12.get("state") == "cancelled", s12)
+check("job_cancel: stopped early", int(done_) < 1000, s12.get("progress"))
+check("job_status after a cancel", job_json(rep3[13])[0].get("state") == "cancelled")
+check("job_status: an unknown job, in words", rep3[14]["result"]["isError"] and "nosuch" in texts(rep3[14])[-1])
+check("run_montecarlo: an unknown variation, in words", rep3[15]["result"]["isError"] and "variation" in texts(rep3[15])[-1])
+check("run_sweep: nothing to sweep, in words", rep3[16]["result"]["isError"] and "sweep" in texts(rep3[16])[-1])
+check("run_project: an unknown project lists them", rep3[17]["result"]["isError"] and "opamp_char" in texts(rep3[17])[-1])
+left = []
+for pid in os.listdir("/proc"):
+    if pid.isdigit():
+        try:
+            if os.readlink(f"/proc/{pid}/cwd").startswith(str(W)):
+                left.append(pid)
+        except OSError:
+            pass
+check("no simulator left running in the workspace", not left, left)
+check("job folders with their logs", any((W / ".fossedalab" / "jobs").glob("corners-*/job.log")))
+
 # --- the record ------------------------------------------------------------------------
 log = W / ".fossedalab" / "assistant" / "log.jsonl"
 ev_all = [json.loads(l) for l in log.read_text().splitlines()]
 ev = [e for e in ev_all if e["session"] == ev_all[0]["session"]]
 res2 = [e for e in ev_all if e["event"] == "result"]
+check("record: job results with their job id", any(e["tool"] == "run_corners" and e.get("job", "").startswith("corners")
+                                                   and e.get("failing_runs") is not None for e in res2)
+      and any(e["tool"] == "run_drc" and e.get("status") == "pass" for e in res2))
 check("record: the run's numbers", any(e["tool"] == "simulate" and abs(e.get("values", {}).get("ugf", 0) - 16.17) < 0.02
                                        for e in res2), res2[:1])
 check("record: a session line with the client", ev[0]["event"] == "session" and ev[0]["client"]["name"] == "test-client")
