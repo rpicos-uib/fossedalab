@@ -2,8 +2,8 @@
 
 Status: **draft**. The user answered the open questions on 2026-12-17: it is for anybody, it is read+run by default,
 it keeps a record of the assistant's work that the supervisor can check (and it tells the students so), and it gets a tutorial page.
-Steps 1-6 and 4b are committed and installed on ammon (d61ccca ... 42a5561); step 7 (the tutorial page) is
-written, not committed; see HANDOFF.md.
+Steps 1-7 and 4b are committed, pushed and installed on ammon (d61ccca ... 474dec0); step 8 is half done
+(tried as a teacher, not yet as a student); see HANDOFF.md.
 
 ## Goal
 An AI assistant (Claude Code, Claude Desktop or any MCP client) can work in a FOSSEDAlab workspace the way
