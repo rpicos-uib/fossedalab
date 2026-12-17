@@ -119,8 +119,9 @@ check("initialize: teaching rule in the instructions",
       and "add_note" in i1.get("instructions", ""))
 check("ping", rep[2].get("result") == {})
 names = {t["name"] for t in rep[3]["result"]["tools"]}
-check("tools/list: the read tools and add_note",
-      {"workspace_info", "list_cells", "get_hierarchy", "read_view", "get_setup", "add_note"} <= names, names)
+check("tools/list: the read and run tools and add_note",
+      {"workspace_info", "list_cells", "get_hierarchy", "read_view", "get_setup", "add_note",
+       "simulate", "evaluate_output", "list_results", "get_result"} <= names, names)
 check("tools/list: no change tool without --allow-edit", not any(n.startswith(("set_", "new_", "delete")) for n in names))
 check("unknown method: -32601", rep[4].get("error", {}).get("code") == -32601)
 
@@ -151,9 +152,60 @@ check("unknown library: a tool error naming the libraries",
 check("unknown argument: a tool error", rep[12]["result"]["isError"] and "unknown argument" in texts(rep[12])[-1])
 check("binary layout: refused in words", rep[13]["result"]["isError"])
 
+# --- step 2: simulate, evaluate_output, list_results, get_result ------------------------
+TB = dict(lib="opamp_tut", cell="tb_opamp_ac")
+rep2, out2, _ = session(W, [
+    init(),
+    call(2, "list_results", **TB),
+    call(3, "simulate", **TB),
+    call(4, "simulate", how="testbench", **TB),
+    call(5, "evaluate_output", formula="vdb(out)[0]", **TB),
+    call(6, "evaluate_output", formula="meas ac nosuch find vdb(nonode) at=1e6", **TB),
+    call(7, "list_results", **TB),
+    call(8, "get_result", with_charts=False, **TB),
+    call(9, "get_result", kind="corners", **TB),
+    call(10, "simulate", setup="nosuch", **TB),
+])
+check("step 2: only JSON-RPC on stdout", "__junk" not in rep2, str(rep2.get("__junk"))[:200])
+check("list_results: nothing yet", payload(rep2[2]).get("note") == "nothing has been run yet", payload(rep2[2]))
+nom = payload(rep2[3])
+row = (nom or {}).get("rows", [{}])[0]
+# the tutorial's numbers (IHP op-amp): A0 57.6 dB, UGF 16.17 MHz, PM 60.4 deg, 90.8 uW
+check("simulate (setup): A0 57.6 dB", abs(row.get("a0", 0) - 57.61) < 0.05, row)
+check("simulate (setup): UGF 16.17 MHz", abs(row.get("ugf", 0) - 16.17) < 0.02, row)
+check("simulate (setup): PM 60.4 deg", abs(row.get("pm", 0) - 60.38) < 0.1, row)
+check("simulate (setup): power 90.8 uW", abs(row.get("pdiss", 0) - 90.82) < 0.2, row)
+check("simulate (setup): specs checked", row.get("meets_specs") is True and nom.get("yield") == 1.0)
+check("simulate (setup): outputs with units and specs",
+      any(o["name"] == "ugf" and o.get("unit") == "MHz" and o.get("min") == 15 for o in nom["outputs"]))
+imgs = [c for c in rep2[3]["result"]["content"] if c["type"] == "image"]
+check("simulate (setup): the waveform chart as an image", len(imgs) == 1 and imgs[0]["mimeType"] == "image/png"
+      and len(imgs[0]["data"]) > 1000)
+check("simulate (setup): learn hint names Run nominal", any("Run nominal" in t for t in texts(rep2[3])))
+tb = payload(rep2[4])
+check("simulate (testbench): pass, measurements in SI", tb["status"] == "pass"
+      and abs(tb["measurements"].get("ugf", 0) - 16.17e6) < 0.02e6, tb)
+ev = payload(rep2[5])
+check("evaluate_output: vdb(out)[0] is A0", abs((ev.get("value") or 0) - 57.61) < 0.05, ev)
+bad = payload(rep2[6])
+check("evaluate_output: a bad formula gives errors, no value", bad.get("value") is None and bad.get("errors"), bad)
+lr = payload(rep2[7])
+check("list_results: the nominal run and Simulate", any(r["kind"] == "nominal" for r in lr["runs"])
+      and lr["flows"].get("sim", {}).get("status") == "pass", lr)
+gr = payload(rep2[8])
+check("get_result: the same numbers", abs(gr["rows"][0]["a0"] - row.get("a0", 0)) < 1e-6)
+check("get_result: no images when not asked", not any(c["type"] == "image" for c in rep2[8]["result"]["content"]))
+check("get_result: a run that is not there, in words", rep2[9]["result"]["isError"]
+      and "run it first" in texts(rep2[9])[-1])
+check("simulate: an unknown setup, in words", rep2[10]["result"]["isError"] and "nosuch" in texts(rep2[10])[-1])
+
 # --- the record ------------------------------------------------------------------------
 log = W / ".fossedalab" / "assistant" / "log.jsonl"
-ev = [json.loads(l) for l in log.read_text().splitlines()]
+ev_all = [json.loads(l) for l in log.read_text().splitlines()]
+ev = [e for e in ev_all if e["session"] == ev_all[0]["session"]]
+res2 = [e for e in ev_all if e["event"] == "result"]
+check("record: the run's numbers", any(e["tool"] == "simulate" and abs(e.get("values", {}).get("ugf", 0) - 16.17) < 0.02
+                                       for e in res2), res2[:1])
 check("record: a session line with the client", ev[0]["event"] == "session" and ev[0]["client"]["name"] == "test-client")
 tools_logged = [e["tool"] for e in ev if e["event"] == "tool"]
 check("record: every tool call", tools_logged.count("workspace_info") == 2 and "get_setup" in tools_logged
@@ -162,8 +214,8 @@ check("record: the note", any(e["event"] == "note" and "testbench" in e["text"] 
 check("record: errors marked", any(e["event"] == "tool" and not e["ok"] and e["tool"] == "list_cells" for e in ev))
 rep, _, _ = session(W, [init(), call(2, "workspace_info")])
 ev2 = [json.loads(l) for l in log.read_text().splitlines()]
-check("record: a second session is appended, the first kept", ev2[:len(ev)] == ev and len(ev2) == len(ev) + 2
-      and ev2[len(ev)]["session"] != ev[0]["session"])
+check("record: a new session is appended, the earlier ones kept", ev2[:len(ev_all)] == ev_all
+      and len(ev2) == len(ev_all) + 2 and ev2[-2]["event"] == "session" and ev2[-2]["session"] != ev[0]["session"])
 
 # --- students and the course flag ------------------------------------------------------
 C = T / "courses"

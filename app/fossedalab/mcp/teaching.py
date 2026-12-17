@@ -40,6 +40,12 @@ LEARN: dict[str, tuple[str, str]] = {
     "get_setup": ("corners", "Library Manager: select the testbench, then Cell > Simulation Environment (variables, "
                              "corners, Monte Carlo)...; tabs Analyses, Design variables, Outputs, Corners, "
                              "Parametric sweep, Monte Carlo"),
+    "simulate": ("corners", "Simulation Environment: Run nominal (top right); or the testbench as drawn: "
+                            "Cell > Run > Simulate. Waveforms: tab Results"),
+    "evaluate_output": ("calculator", "Simulation Environment, tab Outputs > Calculator... > Try it"),
+    "list_results": ("corners", "Simulation Environment, tab Results; Cell > Results for DRC/LVS/PEX and the "
+                                "simulation log"),
+    "get_result": ("corners", "Simulation Environment, tab Results (the table, the charts, results.csv)"),
     "add_note": ("", ""),
 }
 

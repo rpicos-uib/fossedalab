@@ -2,7 +2,7 @@
 
 Status: **draft**. The user answered the open questions on 2026-12-17: it is for anybody, it is read+run by default,
 it keeps a record of the assistant's work that the supervisor can check (and it tells the students so), and it gets a tutorial page.
-Step 1 is implemented (not committed); see HANDOFF.md.
+Step 1 is committed (d61ccca); step 2 is implemented (not committed); see HANDOFF.md.
 
 ## Goal
 An AI assistant (Claude Code, Claude Desktop or any MCP client) can work in a FOSSEDAlab workspace the way

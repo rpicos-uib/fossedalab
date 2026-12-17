@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 
 from .. import __version__
 from ..workspace import Workspace
-from . import record, teaching, tools_read
+from . import record, teaching, tools_read, tools_run
 from .protocol import Server, Tool, ToolError, text
 
 
@@ -92,6 +92,7 @@ def build(ws: Workspace, allow_edit: bool = False, allow_destructive: bool = Fal
         return "noted in the record"
 
     tools_read.register(server, ctx)
+    tools_run.register(server, ctx)
     server.add(Tool("add_note",
                     "Write one sentence into FOSSEDAlab's record of this session: what the person asked you to do. "
                     "Call it for each new request. The record is part of the workspace (students: their teacher "
