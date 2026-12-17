@@ -146,6 +146,12 @@
     "minutes": 30
   },
   {
+    "slug": "assistant",
+    "title": "An AI assistant in FOSSEDAlab",
+    "file": "15-assistant.html",
+    "minutes": 25
+  },
+  {
     "slug": "reference",
     "title": "Reference: menus and commands",
     "file": "90-reference.html",

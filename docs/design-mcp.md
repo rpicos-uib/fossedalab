@@ -2,8 +2,8 @@
 
 Status: **draft**. The user answered the open questions on 2026-12-17: it is for anybody, it is read+run by default,
 it keeps a record of the assistant's work that the supervisor can check (and it tells the students so), and it gets a tutorial page.
-Steps 1-5 and 4b are committed and installed on ammon (d61ccca ... d077635); step 6 is implemented (not
-committed); see HANDOFF.md.
+Steps 1-6 and 4b are committed and installed on ammon (d61ccca ... 42a5561); step 7 (the tutorial page) is
+written, not committed; see HANDOFF.md.
 
 ## Goal
 An AI assistant (Claude Code, Claude Desktop or any MCP client) can work in a FOSSEDAlab workspace the way
@@ -235,6 +235,12 @@ themselves, in xschem and the Simulation Environment, and the assistant runs, re
    by default and with `--allow-edit`, the record and who sees it, and an example: ask the assistant to run the
    op-amp's corners and explain the PM spread. Its numbers come from a real run and go in `values/<pdk>.json`. Its
    pictures are a terminal transcript and the supervisor's panel with made-up students. Bump the plugin version.
+   Done: chapter "assistant" (`15-assistant.html`, after the PDKs), plugin 0.7.0. `examples/assistant_shots.py`
+   drives a real `fossedalab mcp` over stdio (add_note, run_corners of tb_opamp_ac) and draws the session as a
+   terminal (the request's wording is the only made-up part), grabs Help > Assistant record and the roster with
+   made-up students (ann: that record; bob: cut short, "record changed"; eve: none); its numbers are the
+   `asst_*` values. `fossedalab shots` runs it at the end; on its own:
+   `python3 -m fossedalab.examples.assistant_shots WORK IMG`. The record now writes yields as percentages.
 8. ammon: copy the files (same procedure as for other updates, after the user's OK), and try it as a student and
    as the teacher.
 

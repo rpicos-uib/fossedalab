@@ -90,7 +90,7 @@ LEARN: dict[str, tuple[str, str]] = {
     "open_view": ("schematic", "Library Manager: double-click a view (or right-click it > Open with)"),
     "open_simenv": ("corners", "Library Manager: select the testbench, then Sim. Environment (toolbar)"),
     "refresh_manager": ("getting-started", "Library Manager: File > Refresh (F5)"),
-    "add_note": ("", ""),
+    "add_note": ("assistant", "Library Manager: Help > Assistant record (what the assistant did, as the teacher sees it)"),
 }
 
 TITLES = {

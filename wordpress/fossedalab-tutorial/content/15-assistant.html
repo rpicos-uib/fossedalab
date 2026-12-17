@@ -1,0 +1,53 @@
+<p>An AI assistant (Claude Code, Claude Desktop or any other client of the Model Context Protocol, MCP) can work in your workspace the way you do in the Library Manager and the Simulation Environment. It reads your libraries and setups, runs simulations, corners, Monte Carlo, DRC and LVS, and reads the results. It does this through FOSSEDAlab's <strong>MCP server</strong>, <code>fossedalab mcp</code>, which is part of FOSSEDAlab. This chapter shows how to connect one, what it can do, and the record FOSSEDAlab keeps of its work.</p>
+<p>The server is meant to make the assistant a tutor, not only a pair of hands. It asks the assistant to explain every result, to show you where the same thing is in FOSSEDAlab, and to guide exercises with hints instead of solving them. You still have to understand the numbers: check what it tells you, and ask why.</p>
+
+<h3>What you need</h3>
+<ul>
+<li>An MCP client. The examples use <strong>Claude Code</strong>, which runs in a terminal; it needs an account with Anthropic.</li>
+<li>The tutorial library <code>opamp_tut</code> in your workspace (chapters 2 to 8).</li>
+</ul>
+
+<h3>1. Connecting the assistant</h3>
+<p>The client starts the server itself, as a program it talks to through its input and output. On the server where FOSSEDAlab runs, in a terminal, tell Claude Code about it once:</p>
+<pre><code>claude mcp add fossedalab -- {{prefix}}/bin/fossedalab-run fossedalab mcp -w ~/fossedalab</code></pre>
+<p>Then start <code>claude</code> in any folder: <code>/mcp</code> lists <em>fossedalab</em> as connected. <code>-w</code> names the workspace it works in; leave it out for the one you used last. On your own computer (Podman or WSL) the command is the same, with the <code>fossedalab-run</code> of your copy of FOSSEDAlab (<code>~/fossedalab-app/bin/fossedalab-run</code>). Any other MCP client takes the same command in its settings.</p>
+<div class="fl-note">The server works on one workspace, and only inside it: every path it is given must be in the workspace (or, read only, in the PDK). It never sees the rest of your files.</div>
+
+<h3>2. What it can do</h3>
+<p>By default the assistant <strong>reads and runs</strong>, and changes nothing: {{v:asst_tools}} tools.</p>
+<ul>
+<li><strong>Look:</strong> the workspace and its PDK, libraries, cells, the hierarchy, a schematic or netlist, a testbench's setup (variables, outputs and specifications, corners, Monte Carlo), your other workspaces.</li>
+<li><strong>Run:</strong> a testbench (the nominal run with its outputs and specifications), a measurement of the calculator, corners, Monte Carlo, a parametric sweep, a project, DRC, LVS and extraction. Long runs are background jobs, one at a time, that it follows and can cancel.</li>
+<li><strong>Read the results:</strong> the tables, the statistics, the charts.</li>
+<li><strong>Show it on your screen:</strong> with the Library Manager open on the same workspace, it can select a cell, open a schematic or a layout, or open a testbench's Simulation Environment on the tab with the result.</li>
+</ul>
+<p>Started with more options (<code>fossedalab mcp --allow-edit</code>, {{v:asst_tools_edit}} tools), it can also change a testbench's setup and make libraries, cells and testbenches; <code>undo_last</code> takes its last change back. <code>--allow-destructive</code> adds deleting, renaming and moving. It never draws a schematic or a layout, and never installs the exercise's solution. Keep the default while you learn: you make the changes, in xschem and the Simulation Environment, and the assistant runs, reads and explains. If an open Simulation Environment shows a setup the assistant changed, it loads the new one when you click on it (and asks first if you have unsaved edits).</p>
+
+<h3>3. An example: the corners and the phase margin</h3>
+<p>Ask it in your own words. Here: <em>"Run the corners of my op-amp and explain why the phase margin changes from corner to corner."</em> The picture shows what the assistant sent to FOSSEDAlab and what it got back; its own answer to you comes after, in the conversation.</p>
+<figure><img src="{{img}}/assistant_session.png" alt="The tool calls of an assistant and FOSSEDAlab's answers"><figcaption>The request, the two tools the assistant called, and their answers: the 15 corners of <code>tb_opamp_ac</code>, which corners fail which specification, and where the same thing is in FOSSEDAlab (<em>learn</em>).</figcaption></figure>
+<p>First it writes a note in the record saying what you asked (section 4). Then it runs the corners: the 15 runs of chapter 8, with {{v:asst_yield}}% meeting every specification. The phase margin goes from {{v:asst_pm_min}}° at {{v:asst_pm_min_corner}} to {{v:asst_pm_max}}° at {{v:asst_pm_max_corner}}, and the unity-gain frequency the other way: {{v:asst_ugf_at_pm_min}} MHz at {{v:asst_pm_min_corner}}, {{v:asst_ugf_at_pm_max}} MHz at {{v:asst_pm_max_corner}}.</p>
+<p>A good answer explains that pattern, and the server asks for one. In this Miller op-amp the unity-gain frequency is g<sub>m1</sub>/C<sub>c</sub>, and the phase margin is what the second pole, at the output, leaves of 90°. Fast transistors and low temperatures raise g<sub>m1</sub>: the unity-gain frequency moves up, nearer the second pole, and the margin falls. Slow, hot corners do the opposite: more margin, but {{v:asst_fails_ugf}} of the 15 corners miss the 15 MHz specification. It should also say where to see this yourself (the <em>learn</em> line: <em>Simulation Environment, tab Corners &gt; Run corners</em>, and chapter 8), and, with the Library Manager open, it can open that tab for you.</p>
+<p>Before such a run, the server asks the assistant to let you guess first: which corner has the lowest margin? Answer before you look. That guess is where the learning is.</p>
+
+<h3>4. How it teaches</h3>
+<p>Every assistant connected to FOSSEDAlab gets the same rules at the start:</p>
+<ol>
+<li>Before a run, say what it does and what it should show; when it fits, ask you to guess first.</li>
+<li>After a run, explain the numbers and link them to the circuit (g<sub>m</sub>, the poles, the mirrors, the sizes), not only list them.</li>
+<li>Show where the same thing is in FOSSEDAlab, so you can do it alone next time, and point to the tutorial chapter.</li>
+<li>For an exercise or an assignment, guide with questions and hints, one step at a time, and never give the finished sizes, schematic or answer.</li>
+<li>Tell you that a record is kept, and note each request in it.</li>
+</ol>
+<p>An assistant can still be wrong. When a number matters, open the Simulation Environment and look at it yourself.</p>
+
+<h3>5. The record of the assistant's work</h3>
+<p>FOSSEDAlab keeps a record of what the assistant does through its server: every tool it calls, every run and its main results, every file it changes, and the notes of what you asked. It does <strong>not</strong> record your conversation. The assistant tells you this when it starts. The record is in your workspace (<code>.fossedalab/assistant/log.jsonl</code>); the Library Manager's status bar shows how many sessions it holds, and <em>Help &gt; Assistant record</em> shows it.</p>
+<figure><img src="{{img}}/assistant_record.png" alt="Help, Assistant record"><figcaption><em>Help &gt; Assistant record</em> after the example: one session, the note, the corners run and its result.</figcaption></figure>
+<p>In a course, your teacher sees exactly this in the supervisor: the roster's <em>Assistant</em> column says how many sessions you had and when, and the <em>Assistant record</em> tab under it shows the record.</p>
+<figure><img src="{{img}}/assistant_roster.png" alt="The supervisor's roster with the Assistant column and the record of a student"><figcaption>The supervisor's roster (made-up students): ann used the assistant once; bob's record was cut short after the supervisor had seen it; eve never used it.</figcaption></figure>
+<p>The supervisor remembers what it saw of each record. If a record is later shorter, edited or deleted, the column says <strong>record changed</strong>, with the date it noticed, and keeps saying it. The record shows the work done through FOSSEDAlab's server; it cannot see an assistant used another way, such as a netlist pasted into a chat. It is a record of work done through FOSSEDAlab's server, not a detector.</p>
+
+<h3>6. For teachers: turning it off for an exam</h3>
+<p>Each course allows the assistant by default. Before an exam, untick <em>Allow the AI assistant (MCP server, fossedalab mcp)</em> in <em>Supervisor &gt; Courses</em> (or write <code>assistant off</code> in the course file and apply it with <code>sudo fossedalab-course apply</code>), and tick it again afterwards. While it is off, the server still starts for the course's students, but every tool answers that the assistant is turned off for the course by the teacher, so the client shows that message. Like the record, this stops FOSSEDAlab's server, not a chat window in a browser: it goes with the usual exam rules.</p>
+<div class="fl-note">The server's options and tools are listed in the README (<em>Use FOSSEDAlab from an AI assistant</em>). A teacher can also give it <code>--allow-pdk</code>, to save a new PDK's description for themselves after testing it (chapter 14); students never can.</div>

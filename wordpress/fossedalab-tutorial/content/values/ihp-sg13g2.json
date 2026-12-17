@@ -62,5 +62,15 @@
  "full_tsettle_min": "56",
  "full_tsettle_max": "58",
  "va_mc_vos_mean": "1.58",
- "va_mc_vos_std": "2.04"
+ "va_mc_vos_std": "2.04",
+ "asst_tools": "27",
+ "asst_tools_edit": "36",
+ "asst_yield": "53",
+ "asst_pm_min": "55.4",
+ "asst_pm_min_corner": "ff_-40C",
+ "asst_ugf_at_pm_min": "22.1",
+ "asst_pm_max": "64.9",
+ "asst_pm_max_corner": "ss_125C",
+ "asst_ugf_at_pm_max": "11.2",
+ "asst_fails_ugf": "6"
 }

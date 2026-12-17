@@ -165,6 +165,17 @@ VALUES: list[tuple[str, str, Callable]] = [
      lambda d: f"{_full(d, 'tran', 'tsettle', 'max') * 1000:.0f}"),
     ("va_mc_vos_mean", "Model MC offset mean (mV)", lambda d: f"{d['va_mc']['vos']['mean'] * 1e3:.2f}"),
     ("va_mc_vos_std", "Model MC offset sigma (mV)", lambda d: f"{d['va_mc']['vos']['std'] * 1e3:.2f}"),
+    # chapter 15: an assistant through the MCP server (examples/assistant_shots.py)
+    ("asst_tools", "Assistant: tools by default", lambda d: str(d["assistant"]["tools_default"])),
+    ("asst_tools_edit", "Assistant: tools with --allow-edit", lambda d: str(d["assistant"]["tools_edit"])),
+    ("asst_yield", "Assistant: corners meeting every spec (%)", lambda d: f"{d['assistant']['yield'] * 100:.0f}"),
+    ("asst_pm_min", "Assistant: lowest PM over corners (deg)", lambda d: f"{d['assistant']['pm_min']:.1f}"),
+    ("asst_pm_min_corner", "Assistant: corner of the lowest PM", lambda d: d["assistant"]["pm_min_corner"]),
+    ("asst_ugf_at_pm_min", "Assistant: UGF there (MHz)", lambda d: f"{d['assistant']['ugf_at_pm_min']:.1f}"),
+    ("asst_pm_max", "Assistant: highest PM over corners (deg)", lambda d: f"{d['assistant']['pm_max']:.1f}"),
+    ("asst_pm_max_corner", "Assistant: corner of the highest PM", lambda d: d["assistant"]["pm_max_corner"]),
+    ("asst_ugf_at_pm_max", "Assistant: UGF there (MHz)", lambda d: f"{d['assistant']['ugf_at_pm_max']:.1f}"),
+    ("asst_fails_ugf", "Assistant: corners missing the UGF spec (of 15)", lambda d: str(d["assistant"]["fails_ugf"])),
 ]
 
 TUTORIAL = Path(__file__).resolve().parents[3] / "wordpress" / "fossedalab-tutorial" / "content"

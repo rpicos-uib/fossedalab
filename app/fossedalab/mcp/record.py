@@ -189,10 +189,11 @@ def _result(e: dict) -> str:
             if "meets_specs" in vals:
                 bits.append("specs met" if vals["meets_specs"] else "specs NOT met")
         if "yield" in e and kind != "nominal":
-            bits.append(f"yield {e['yield']}")
+            y = e["yield"]
+            bits.append(f"yield {y * 100:.0f}%" if isinstance(y, (int, float)) else f"yield {y}")
         if e.get("failing_runs"):
             fr = e["failing_runs"]
-            bits.append(f"failing: {', '.join(map(str, fr[:8]))}{' ...' if len(fr) > 8 else ''}")
+            bits.append(f"failing: {', '.join(map(str, fr[:4]))}" + (f" (+{len(fr) - 4} more)" if len(fr) > 4 else ""))
         st = e.get("statistics")
         if isinstance(st, dict):
             bits.append(" ".join(f"{k}={v.get('mean')}\u00b1{v.get('std')}" for k, v in list(st.items())[:6]

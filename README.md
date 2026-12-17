@@ -372,6 +372,9 @@ claude mcp add fossedalab -- /opt/fosslab/bin/fossedalab-run fossedalab mcp -w ~
 - **Exams.** `assistant off` in a course file (Supervisor > Courses: *Allow
   the AI assistant*) turns the server off for that course's students until it
   is turned on again.
+- **Tutorial.** The chapter *An AI assistant in FOSSEDAlab*
+  (`15-assistant.html`) shows the set-up, an example (the op-amp's corners and
+  its phase margin), the record and the exam switch.
 
 ## The tutorial's example
 

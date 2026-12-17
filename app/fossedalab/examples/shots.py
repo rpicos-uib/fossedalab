@@ -680,5 +680,10 @@ pw.res.yview_moveto(1.0)
 grab_tk(pw, "proj_full_results", root)
 pw.dirty = False
 pw.destroy()
+
+# chapter 15: an assistant through the MCP server, its record, and the supervisor's view of it
+from fossedalab.examples import assistant_shots
+numbers["assistant"] = assistant_shots.take(ws, work, img, root, grab_tk, pump)
+(work / "results.json").write_text(json.dumps(numbers, indent=1, default=str))
 root.destroy()
 print("done", flush=True)
