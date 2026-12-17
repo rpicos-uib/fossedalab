@@ -718,10 +718,16 @@ class SimEnvWindow(tk.Toplevel):
 
     def _fill_outputs(self) -> None:
         self.out_tree.delete(*self.out_tree.get_children())
+        try:
+            tb = self._schematic_text()
+        except (OSError, KeyError, ValueError):
+            tb = ""
         for i, o in enumerate(self.setup.outputs):
+            own = simenv.testbench_statement(tb, o.name) if not o.expr else ""
             self.out_tree.insert("", "end", iid=str(i), text=o.name,
                                  values=(("calculator: " + o.statements()[-1] if len(o.statements()) > 2
-                                          else o.expr) or "(from the testbench)", o.label, simenv.fmt(o.min),
+                                          else o.expr) or (f"testbench: {own}" if own else "(from the testbench)"),
+                                         o.label, simenv.fmt(o.min),
                                          simenv.fmt(o.max), f"{o.scale:g}", o.unit))
 
     def _row_labels(self) -> list[tuple[str, str]]:

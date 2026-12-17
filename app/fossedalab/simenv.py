@@ -388,10 +388,49 @@ def ensure_section(text: str, family: str, section: str) -> str:
 WAVE_FILE = "fossedalab_wave.txt"
 
 
+_LET_RE = re.compile(r"^(\s*)let\s+([A-Za-z_]\w*)\s*=", re.I)
+
+
+def print_lets(text: str) -> str:
+    """After each ``let NAME = ...`` of the testbench's .control blocks, print
+    NAME when it is a single value, so that it becomes a result (and an output
+    "Add all from last run" can take): ngspice prints a meas, but not a let.
+    Vectors (``let gain = vdb(out)``) are not printed. Only in the run's copy."""
+
+    out: list[str] = []
+    inside = False
+    for line in text.splitlines(keepends=True):
+        out.append(line)
+        low = line.strip().lower()
+        if low.startswith(".control"):
+            inside = True
+        elif low.startswith(".endc"):
+            inside = False
+        elif inside:
+            m = _LET_RE.match(line)
+            if m:
+                ind, name = m.group(1), m.group(2)
+                nl = "" if line.endswith("\n") else "\n"
+                out.append(f"{nl}{ind}if length({name}) = 1\n{ind}print {name}\n{ind}end\n")
+    return "".join(out)
+
+
+def testbench_statement(text: str, name: str) -> str:
+    """The testbench's own line that computes ``name`` (its last ``let name =``
+    or ``meas ... name ...``), as the Outputs tab shows it; "" if none."""
+
+    pat = re.compile(r"^\s*((?:let\s+" + re.escape(name) + r"\s*=|meas\w*\s+\w+\s+" + re.escape(name)
+                     + r"\b)[^\n]*)", re.I | re.M)
+    found = pat.findall(text)
+    return found[-1].strip().rstrip("\\").strip() if found else ""
+
+
 def add_measurements(text: str, outputs: list[Output], wave: str = "", wave_plot: str = "") -> str:
     """Put the outputs' own measurements (and the waveform to save) at the end
-    of the last .control block, after the testbench's analyses."""
+    of the last .control block, after the testbench's analyses. The testbench's
+    single-valued lets are printed too (print_lets)."""
 
+    text = print_lets(text)
     lines: list[str] = []
     moved = False                # an output chose its plot (setplot): the next one starts from the testbench's
     for part in [o.control_lines() for o in outputs]:
