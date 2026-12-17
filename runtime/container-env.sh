@@ -48,6 +48,9 @@ export SHELL=/bin/bash
 
 TOOL=$1
 shift
+if [ -n "${FOSSEDALAB_VERBOSE:-}" ]; then
+    echo "fossedalab-run: [$(( $(date +%s) - ${FOSSEDALAB_T0:-$(date +%s)} ))s] inside the container ($(id -un 2>/dev/null || id -u)); starting $TOOL" >&2
+fi
 
 case "$TOOL" in
 fossedalab-shell|shell)

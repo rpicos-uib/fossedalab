@@ -14,7 +14,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import __version__, simenv, config, flows, hierarchy, ipc, templates, tools
+from . import __version__, simenv, config, flows, hierarchy, ipc, templates, tools, verbose
 from .workspace import KIND_BY_NAME, VIEW_KINDS, Workspace, fmt_time
 
 
@@ -619,6 +619,8 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="fossedalab", description="FOSSEDAlab design manager (IHP SG13G2)")
     p.add_argument("--version", action="version", version=f"fossedalab {__version__}")
     p.add_argument("-w", "--workspace", help="workspace folder (default ~/fossedalab)")
+    p.add_argument("--verbose", action="store_true",
+                   help="say on stderr what starts and when (also FOSSEDALAB_VERBOSE=1)")
     sub = p.add_subparsers(dest="cmd")
 
     s = sub.add_parser("gui", help="the Library Manager (default)")
@@ -832,6 +834,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if getattr(args, "verbose", False):
+        os.environ["FOSSEDALAB_VERBOSE"] = "1"
+    verbose.note(f"the app is running: fossedalab {' '.join(argv if argv is not None else sys.argv[1:])}")
     if not getattr(args, "func", None):
         args.func, args.supervisor, args.select = cmd_gui, False, None
     ws = workspace_from_env(args.workspace)
@@ -843,7 +848,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if ws.exists() and args.func not in (cmd_pdks, cmd_pdk_detect):
             from . import pdks
-            pdks.use(ws)                    # every program started from here: the workspace's PDK
+            pdk = pdks.use(ws)              # every program started from here: the workspace's PDK
+            verbose.note(f"workspace {ws.root}, PDK {pdk.name}")
         return args.func(ws, args)
     except (ValueError, KeyError, PermissionError, FileExistsError, FileNotFoundError,
             flows.FlowError) as e:

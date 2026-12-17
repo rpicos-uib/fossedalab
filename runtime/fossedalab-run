@@ -69,16 +69,67 @@ ws_dir() {
 TOOL=$(basename "$0")
 case "$TOOL" in fosslab|fosslab-*) TOOL=fossedalab${TOOL#fosslab} ;; esac   # the old names
 if [ "$TOOL" = "fossedalab-run" ]; then
+    case "${1:-}" in -v|--verbose) FOSSEDALAB_VERBOSE=1; shift ;; esac
     if [ $# -eq 0 ]; then
-        echo "usage: fossedalab-run TOOL [ARGS...]" >&2
+        echo "usage: fossedalab-run [-v|--verbose] TOOL [ARGS...]" >&2
         exit 2
     fi
     TOOL=$1
     shift
 fi
 case "$TOOL" in fosslab|fosslab-*) TOOL=fossedalab${TOOL#fosslab} ;; esac   # the old names
+# "fossedalab --verbose ...": the runner's verbose mode (the app has no such option)
+if [ "$TOOL" = "fossedalab" ] && [ "${1:-}" = "--verbose" ]; then FOSSEDALAB_VERBOSE=1; shift; fi
 
 die() { echo "fossedalab-run: $*" >&2; exit 1; }
+
+# --- messages ---------------------------------------------------------------
+# Everything goes to stderr: stdout belongs to the tool ("fossedalab mcp" speaks
+# its protocol there). With FOSSEDALAB_VERBOSE=1 (or -v / --verbose) the runner
+# says what it does and when, counted from its start; the container and the app
+# go on counting from the same start (FOSSEDALAB_T0).
+[ -n "${FOSSEDALAB_VERBOSE:-}" ] && export FOSSEDALAB_VERBOSE
+: "${FOSSEDALAB_T0:=$(date +%s)}"
+export FOSSEDALAB_T0
+note() { echo "fossedalab-run: $*" >&2; }
+vnote() {
+    [ -n "${FOSSEDALAB_VERBOSE:-}" ] && echo "fossedalab-run: [$(( $(date +%s) - FOSSEDALAB_T0 ))s] $*" >&2
+    return 0
+}
+# Without a terminal (started from a menu) a message is also a desktop notice.
+notice() {
+    note "$*"
+    if [ ! -t 2 ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && command -v notify-send >/dev/null 2>&1; then
+        notify-send "FOSSEDAlab" "$*" 2>/dev/null || true
+    fi
+    return 0
+}
+# with_clock WHAT CMD...: run CMD, showing the time spent on it every few
+# seconds (in place on a terminal, every 30 s in a log). Returns CMD's status.
+with_clock() {
+    local what=$1 tp rc
+    shift
+    (
+        s=0
+        while sleep 5; do
+            s=$((s + 5))
+            if [ -t 2 ]; then
+                printf '\r  %s ... %d:%02d ' "$what" $((s / 60)) $((s % 60)) >&2
+            elif [ $((s % 30)) -eq 0 ]; then
+                echo "fossedalab-run: $what ... ${s}s" >&2
+            fi
+        done
+    ) &
+    tp=$!
+    rc=0
+    "$@" || rc=$?
+    kill "$tp" 2>/dev/null || true
+    wait "$tp" 2>/dev/null || true
+    [ -t 2 ] && printf '\r\033[K' >&2
+    return $rc
+}
+vnote "fossedalab-run $TOOL $*"
+vnote "settings: ${CONF} $([ -r "$CONF" ] && echo "(read)" || echo "(none)"); runtime $FOSSEDALAB_RUNTIME; prefix $FOSSEDALAB_PREFIX; workspace $FOSSEDALAB_WORKSPACE"
 
 # --- host-side work that must happen outside the container -----------------
 
@@ -173,7 +224,7 @@ fi
 PASS_VARS="DISPLAY XAUTHORITY TERM LANG USER LOGNAME FOSSEDALAB_PREFIX FOSSEDALAB_WORKSPACE
 FOSSEDALAB_ROSTER FOSSEDALAB_STUDENT_GROUP FOSSEDALAB_STAFF_GROUP FOSSEDALAB_WS_NAME FOSSEDALAB_EDITOR
 FOSSEDALAB_TUTORIAL_URL FOSSEDALAB_DEBUG FOSSEDALAB_COURSES FOSSEDALAB_CONF_TEXT FOSSEDALAB_CONF_PATH
-FOSSEDALAB_WORKSPACE_SET FOSSEDALAB_SETUP_ENV"
+FOSSEDALAB_WORKSPACE_SET FOSSEDALAB_SETUP_ENV FOSSEDALAB_VERBOSE FOSSEDALAB_T0"
 
 [ -n "$XAUTHORITY" ] || { [ -f "$HOME/.Xauthority" ] && export XAUTHORITY="$HOME/.Xauthority"; }
 export FOSSEDALAB_PREFIX FOSSEDALAB_WORKSPACE FOSSEDALAB_STUDENT_GROUP FOSSEDALAB_STAFF_GROUP FOSSEDALAB_WS_NAME
@@ -193,10 +244,39 @@ apptainer|singularity)
     for b in $FOSSEDALAB_BINDS; do
         [ -e "${b%%:*}" ] && args+=(--bind "$b")
     done
+    vnote "starting the container: $RT ${args[*]} $FOSSEDALAB_IMAGE"
     exec "$RT" "${args[@]}" "$FOSSEDALAB_IMAGE" "${ENTRY[@]}"
     ;;
 podman|docker)
     RT=$(command -v "$FOSSEDALAB_RUNTIME") || die "$FOSSEDALAB_RUNTIME is not installed"
+    IMG=$FOSSEDALAB_PODMAN_IMAGE
+    # The image, the first time: download it here, with its progress, rather
+    # than inside "run", which says nothing until it is done.
+    if ! "$RT" image inspect "$IMG" >/dev/null 2>&1; then
+        notice "downloading the tools' image $IMG: about 15 GB, from 20 minutes to an hour, only once"
+        if [ -t 2 ]; then
+            "$RT" pull "$IMG" </dev/null >&2 || die "could not download $IMG"
+        else
+            with_clock "downloading $IMG" "$RT" pull -q "$IMG" </dev/null >/dev/null || die "could not download $IMG"
+        fi
+        note "the image is here"
+    fi
+    vnote "image $IMG is here"
+    # Rootless Podman prepares the image for this user's ids the first time it
+    # runs it with --userns=keep-id: with a 13 GB image that takes minutes, and
+    # it says nothing. Do it once here, with a clock, and remember the image.
+    if [ "$FOSSEDALAB_RUNTIME" = podman ]; then
+        img_id=$("$RT" image inspect --format '{{.Id}}' "$IMG" 2>/dev/null || true)
+        ready=${XDG_CACHE_HOME:-$HOME/.cache}/fossedalab/podman-ready
+        if [ -n "$img_id" ] && [ "$(cat "$ready" 2>/dev/null)" != "$img_id" ]; then
+            notice "first start with this image: Podman prepares it for your user (it can take several minutes, only once)"
+            t=$(date +%s)
+            if with_clock "preparing the image" "$RT" run --rm --userns=keep-id --entrypoint /bin/true "$IMG" </dev/null >&2; then
+                mkdir -p "$(dirname "$ready")" && echo "$img_id" > "$ready"
+                note "the image is ready ($(( $(date +%s) - t ))s); starting $TOOL"
+            fi
+        fi
+    fi
     args=(run --rm -i --net=host --security-opt label=disable
           -e "HOME=$HOME" -w "$PWD" --entrypoint /bin/bash)
     [ -t 0 ] && [ -t 1 ] && args+=(-t)
@@ -218,7 +298,8 @@ podman|docker)
         case "$src/" in "$HOME"/*|"$HOME/") continue ;; esac
         [ -e "$src" ] && args+=(-v "$src:${b#*:}")
     done
-    exec "$RT" "${args[@]}" "$FOSSEDALAB_PODMAN_IMAGE" "${ENTRY[@]:1}"
+    vnote "starting the container: $RT ${args[*]} $IMG"
+    exec "$RT" "${args[@]}" "$IMG" "${ENTRY[@]:1}"
     ;;
 *)
     die "unknown FOSSEDALAB_RUNTIME '$FOSSEDALAB_RUNTIME' (use apptainer or podman)"

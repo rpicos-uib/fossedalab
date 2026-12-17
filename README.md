@@ -286,6 +286,13 @@ tutorial's op-amp in `~/fossedalab`, and prints how to connect an AI assistant.
 Run it again to update. Then, in a new terminal: `fossedalab`.
 Needs 30 GB free and 8 GB of RAM (16 GB better).
 
+The first start is slow, once: Podman prepares the image for your user (it can
+take several minutes, even when the image is already downloaded). FOSSEDAlab
+says so and shows a clock meanwhile; later starts take seconds. To see what a
+start does and how long each part takes, add `--verbose`
+(`fossedalab --verbose`, `fossedalab-run -v TOOL ...`, `personal.sh --verbose`)
+or set `FOSSEDALAB_VERBOSE=1`. The messages go to stderr.
+
 ## On your own Windows 11 PC (WSL2)
 
 **Untested:** not yet tried on a Windows PC.

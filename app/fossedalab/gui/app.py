@@ -13,7 +13,7 @@ import webbrowser
 from pathlib import Path
 from tkinter import messagebox, simpledialog, ttk
 
-from .. import __version__, config, flows, ipc, pdks, templates, tools
+from .. import __version__, config, flows, ipc, pdks, templates, tools, verbose
 from ..workspace import KIND_BY_NAME, VIEW_KINDS, Library, View, Workspace, fmt_time
 from . import sorting, style
 from .flow_window import FlowWindow
@@ -1251,7 +1251,7 @@ def run_gui(ws: Workspace, supervisor: bool = False, select: tuple[str, str] | N
     win = MainWindow(root, ws, supervisor=supervisor)
     if select:
         win.reveal(*select)
-    root.mainloop()
+    verbose.mainloop(root, "the Library Manager")
     return 0
 
 
@@ -1262,7 +1262,7 @@ def run_hierarchy(ws: Workspace, sch: Path) -> int:
         ipc.send({"cmd": "reveal", "lib": lib, "cell": cell}) or
         tools.spawn(["python3", "-m", "fossedalab", "gui", "--select", f"{lib}/{cell}"], env=tools.ws_env(ws))))
     w.protocol("WM_DELETE_WINDOW", root.destroy)
-    root.mainloop()
+    verbose.mainloop(root, "the hierarchy window")
     return 0
 
 
@@ -1273,7 +1273,7 @@ def run_simenv(ws: Workspace, lib: str, cell: str, setup: str = "") -> int:
     root.withdraw()
     w = SimEnvWindow(root, ws, lib, cell, setup)
     w.protocol("WM_DELETE_WINDOW", root.destroy)
-    root.mainloop()
+    verbose.mainloop(root, "the Simulation Environment")
     return 0
 
 
@@ -1290,7 +1290,7 @@ def run_project(ws: Workspace, name: str = "") -> int:
             root.destroy()
 
     w.protocol("WM_DELETE_WINDOW", close)
-    root.mainloop()
+    verbose.mainloop(root, "the Projects window")
     return 0
 
 
@@ -1306,7 +1306,7 @@ def run_flow_window(ws: Workspace, flow: str, lib: str, cell: str, **kwargs) -> 
     w = FlowWindow(root, ws, flow, lib, cell, on_done=done, **kwargs)
     w.protocol("WM_DELETE_WINDOW", root.destroy)
     w.bind("<Destroy>", lambda e: root.destroy() if e.widget is w else None)
-    root.mainloop()
+    verbose.mainloop(root, "the flow window")
     res = result.get("res")
     return 0 if res is not None and res.ok else 1
 
