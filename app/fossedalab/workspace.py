@@ -71,6 +71,8 @@ DERIVED_KINDS = {
     "pex": "Extracted + parasitics",
     "osdi": "Compiled model (OSDI)",
 }
+# the results that can be deleted (Delete view): the extracted netlists, and the flow that writes them again
+DELETABLE_RESULTS = {"extracted": "LVS", "pex": "PEX"}
 
 
 @dataclass
@@ -439,6 +441,24 @@ class Workspace:
         if path.resolve().parent != cell_dir or not path.is_file():
             raise ValueError(f"{path.name} is not a view of {lib}/{cell}")
         dst = self.root / ".fossedalab" / "trash" / time.strftime("%Y%m%d-%H%M%S") / lib / cell / path.name
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(path), str(dst))
+        return dst
+
+    def delete_result(self, lib: str, cell: str, view: "View") -> Path:
+        """Move a flow's extracted netlist (an "Extracted" view: LVS or PEX)
+        into the trash, as delete_view does; the flow writes it again."""
+
+        if view.kind not in DELETABLE_RESULTS:
+            raise ValueError(f"{view.label} cannot be deleted")
+        if self.readonly:
+            raise PermissionError("this workspace is read only")
+        path = Path(view.path).resolve()
+        mine = (self.run_root / "verif" / lib / cell).resolve()
+        if mine not in path.parents or not path.is_file():
+            raise PermissionError(f"{path.name} is not one of your own results")
+        dst = (self.root / ".fossedalab" / "trash" / time.strftime("%Y%m%d-%H%M%S") / lib / cell
+               / f"{path.parent.name}-{path.name}")
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(str(path), str(dst))
         return dst

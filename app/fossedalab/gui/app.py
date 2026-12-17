@@ -14,7 +14,7 @@ from pathlib import Path
 from tkinter import messagebox, simpledialog, ttk
 
 from .. import __version__, config, flows, ipc, pdks, templates, tools, verbose
-from ..workspace import KIND_BY_NAME, VIEW_KINDS, Library, View, Workspace, fmt_time
+from ..workspace import DELETABLE_RESULTS, KIND_BY_NAME, VIEW_KINDS, Library, View, Workspace, fmt_time
 from . import sorting, style
 from .flow_window import FlowWindow
 from .hierarchy_window import HierarchyWindow
@@ -787,9 +787,35 @@ class MainWindow:
             messagebox.showinfo("Delete view", "Select the view to delete in the list of views first.",
                                 parent=self.root)
             return
-        if v.derived or v.cell_in_file:
-            messagebox.showinfo("Delete view", f"{v.label} ({v.path.name}) is made by a flow or shared with "
-                                "other cells: it cannot be deleted here.", parent=self.root)
+        result = v.derived and v.kind in DELETABLE_RESULTS
+        if v.cell_in_file:
+            messagebox.showinfo("Delete view", f"The layout of {cell} is inside {v.path.name}, with the other "
+                                "cells of the library: it cannot be deleted alone.", parent=self.root)
+            return
+        if v.derived and not result:
+            messagebox.showinfo("Delete view", f"{v.label} ({v.path.name}) is written again by its flow each "
+                                "time it runs: it is not deleted here. (The extracted netlists of LVS and PEX "
+                                "can be.)", parent=self.root)
+            return
+        if result:
+            if self.ws.readonly:
+                messagebox.showinfo("Delete view", "This workspace is read only.", parent=self.root)
+                return
+            flow = DELETABLE_RESULTS[v.kind]
+            msg = (f"Delete the view \"{v.label}\" of {lib.name}/{cell}?\n\nFile: {v.path.name}\n\n"
+                   "Post-layout simulations (Simulate with extracted views, and setups that choose this "
+                   f"view) need it: run {flow} again to make it anew.\n\nThe file is moved to the "
+                   "workspace's trash (.fossedalab/trash), from where it can be copied back.")
+            if not messagebox.askyesno("Delete view", msg, icon="warning", default="no", parent=self.root):
+                return
+            try:
+                dst = self.ws.delete_result(lib.name, cell, v)
+            except (OSError, ValueError, PermissionError) as e:
+                messagebox.showerror("Delete view", str(e), parent=self.root)
+                return
+            self.refresh_cells()
+            note = f"{lib.name}/{cell}: {v.path.name} moved to the trash (.fossedalab/trash/{dst.parents[2].name})"
+            self.root.after(400, lambda: self._info(note))
             return
         if not self._writable(lib):
             return
@@ -1043,6 +1069,10 @@ class MainWindow:
         m.add_command(label="Copy path", command=lambda: (self.root.clipboard_clear(),
                                                           self.root.clipboard_append(str(v.path))))
         m.add_command(label="Terminal here", command=lambda: tools.open_terminal(v.path.parent))
+        if v.derived and v.kind in DELETABLE_RESULTS:
+            m.add_separator()
+            m.add_command(label="Delete view...", command=self.delete_view,
+                          state="disabled" if self.ws.readonly else "normal")
         if not v.derived and not v.cell_in_file:
             m.add_separator()
             lib = self.current_lib()
