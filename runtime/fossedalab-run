@@ -34,7 +34,7 @@ if [ -z "${FOSSEDALAB_CONF:-}" ] && [ ! -r /etc/fossedalab.conf ] && [ -r /etc/f
 fi
 # the settings given in the environment (not by a configuration file), for "fossedalab mcp --print-setup"
 FOSSEDALAB_SETUP_ENV=""
-for v in FOSSEDALAB_CONF FOSSEDALAB_RUNTIME FOSSEDALAB_PODMAN_IMAGE FOSSEDALAB_BINDS; do
+for v in FOSSEDALAB_CONF FOSSEDALAB_RUNTIME FOSSEDALAB_PODMAN_IMAGE FOSSEDALAB_PODMAN_AS FOSSEDALAB_BINDS; do
     [ -n "${!v:-}" ] && FOSSEDALAB_SETUP_ENV="$FOSSEDALAB_SETUP_ENV $v=${!v}"
 done
 export FOSSEDALAB_SETUP_ENV
@@ -49,6 +49,12 @@ fi
 : "${FOSSEDALAB_RUNTIME:=apptainer}"                    # apptainer | podman
 : "${FOSSEDALAB_IMAGE:=$FOSSEDALAB_PREFIX/images/iic-osic-tools.sif}"
 : "${FOSSEDALAB_PODMAN_IMAGE:=docker.io/hpretl/iic-osic-tools:latest}"
+# Podman only: who the tools are inside the container.
+#   user  (default) you, with your own ids (--userns=keep-id). Rootless Podman
+#         prepares the image for that the first time: minutes with this image.
+#   root  the container's root, which on the disk is you: files are still yours,
+#         and there is no preparation, so the first start is as fast as the rest.
+: "${FOSSEDALAB_PODMAN_AS:=user}"
 : "${FOSSEDALAB_BINDS:=/home}"                          # extra host dirs visible in the container
 # a workspace the user chose explicitly wins over the course's
 [ -n "${FOSSEDALAB_WORKSPACE:-}" ] && export FOSSEDALAB_WORKSPACE_SET=1
@@ -261,11 +267,11 @@ podman|docker)
         fi
         note "the image is here"
     fi
-    vnote "image $IMG is here"
+    vnote "image $IMG is here; inside it the tools run as: $FOSSEDALAB_PODMAN_AS"
     # Rootless Podman prepares the image for this user's ids the first time it
     # runs it with --userns=keep-id: with a 13 GB image that takes minutes, and
     # it says nothing. Do it once here, with a clock, and remember the image.
-    if [ "$FOSSEDALAB_RUNTIME" = podman ]; then
+    if [ "$FOSSEDALAB_RUNTIME" = podman ] && [ "$FOSSEDALAB_PODMAN_AS" != root ]; then
         img_id=$("$RT" image inspect --format '{{.Id}}' "$IMG" 2>/dev/null || true)
         ready=${XDG_CACHE_HOME:-$HOME/.cache}/fossedalab/podman-ready
         if [ -n "$img_id" ] && [ "$(cat "$ready" 2>/dev/null)" != "$img_id" ]; then
@@ -281,7 +287,11 @@ podman|docker)
           -e "HOME=$HOME" -w "$PWD" --entrypoint /bin/bash)
     [ -t 0 ] && [ -t 1 ] && args+=(-t)
     if [ "$FOSSEDALAB_RUNTIME" = podman ]; then
-        args+=(--userns=keep-id)
+        case "$FOSSEDALAB_PODMAN_AS" in
+            root) args+=(--user 0:0) ;;
+            user) args+=(--userns=keep-id) ;;
+            *) die "FOSSEDALAB_PODMAN_AS='$FOSSEDALAB_PODMAN_AS': use user or root" ;;
+        esac
     else
         args+=(--user "$(id -u):$(id -g)")
     fi

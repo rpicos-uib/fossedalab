@@ -86,6 +86,7 @@ else
     {
         echo "# FOSSEDAlab on this computer (written by install/personal.sh)"
         echo "FOSSEDALAB_RUNTIME=podman"
+        echo "# FOSSEDALAB_PODMAN_AS=root   # faster first start: the tools run as the container's root (you on the disk)"
         if grep -qi microsoft /proc/version 2>/dev/null && [ -e /mnt/wslg ]; then
             echo 'FOSSEDALAB_BINDS="/home /mnt/wslg"     # WSLg: the windows reach the Windows desktop'
         fi

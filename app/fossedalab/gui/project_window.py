@@ -41,6 +41,18 @@ def _setup_of(ws: Workspace, step: pj.Step) -> simenv.Setup | None:
         return None
 
 
+
+def _scrollbars(box, w) -> None:
+    """Put ``w`` in ``box`` with a vertical scroll bar on its right and a horizontal one below."""
+    ys = ttk.Scrollbar(box, orient="vertical", command=w.yview)
+    xs = ttk.Scrollbar(box, orient="horizontal", command=w.xview)
+    w.configure(yscrollcommand=ys.set, xscrollcommand=xs.set)
+    w.grid(row=0, column=0, sticky="nsew")
+    ys.grid(row=0, column=1, sticky="ns")
+    xs.grid(row=1, column=0, sticky="we")
+    box.rowconfigure(0, weight=1)
+    box.columnconfigure(0, weight=1)
+
 class InputDialog(tk.Toplevel):
     """One input of a step: a design variable and where its value comes from."""
 
@@ -351,6 +363,15 @@ class ProjectWindow(tk.Toplevel):
         self.title_var.trace_add("write", lambda *a: self._touch())
         self.desc = ttk.Label(self, style="Muted.TLabel", wraplength=1350, justify="left", padding=(8, 4))
         self.desc.pack(fill="x")
+        self.desc.bind("<Configure>", lambda e: self.desc.configure(wraplength=max(200, e.width - 20)))
+
+        # status and progress at the bottom, packed before the panes: they never get squeezed out
+        lf = ttk.Frame(self, padding=8)
+        lf.pack(fill="x", side="bottom")
+        self.progress = ttk.Progressbar(lf, mode="determinate")
+        self.progress.pack(fill="x")
+        self.status = ttk.Label(lf, style="Muted.TLabel", text="")
+        self.status.pack(anchor="w")
 
         pw = ttk.PanedWindow(self, orient="vertical")
         pw.pack(fill="both", expand=True, padx=8)
@@ -367,7 +388,8 @@ class ProjectWindow(tk.Toplevel):
         ttk.Label(sf, text="Steps, in the order they run (a step runs after the ones whose results it uses)",
                   style="Head.TLabel").pack(anchor="w")
         cols = ("tb", "setup", "analysis", "inputs", "status")
-        self.steps = ttk.Treeview(sf, columns=cols, height=7, selectmode="browse")
+        sbox = ttk.Frame(sf)
+        self.steps = ttk.Treeview(sbox, columns=cols, height=7, selectmode="browse")
         for c, h, w, st in (("#0", "Step", 120, False), ("tb", "Testbench", 220, False),
                             ("setup", "Setup", 100, False), ("analysis", "Analysis", 110, False),
                             ("inputs", "Inputs", 300, True), ("status", "Last run", 220, False)):
@@ -375,11 +397,12 @@ class ProjectWindow(tk.Toplevel):
             self.steps.column(c, width=w, stretch=st, anchor="w")
         self.steps.tag_configure("off", foreground=style.MUTED)
         self.steps.tag_configure("fail", foreground=style.FAIL)
-        self.steps.pack(fill="both", expand=True, pady=4)
+        _scrollbars(sbox, self.steps)
+        sbox.pack(fill="both", expand=True, pady=4)
         self.steps.bind("<Double-1>", lambda e: self.edit_step())
         self.steps.bind("<<TreeviewSelect>>", lambda e: self._step_selected())
         bar = ttk.Frame(sf)
-        bar.pack(fill="x")
+        bar.pack(fill="x", side="bottom", before=sbox)     # before the list: it keeps its room
         self.edit_buttons = []
         for text, cmd in (("Add step...", self.add_step), ("Edit...", self.edit_step),
                           ("Remove", self.remove_step), ("Up", lambda: self.move(-1)),
@@ -407,7 +430,8 @@ class ProjectWindow(tk.Toplevel):
         left = ttk.Frame(rp)
         rp.add(left, weight=3)
         cols = ("output", "spec", "mean", "std", "min", "max", "pass")
-        self.res = ttk.Treeview(left, columns=cols, height=10, selectmode="browse")
+        rbox = ttk.Frame(left)
+        self.res = ttk.Treeview(rbox, columns=cols, height=10, selectmode="browse")
         for c, h, w, a in (("#0", "Step", 80, "w"), ("output", "Output", 185, "w"), ("spec", "Spec", 66, "e"),
                            ("mean", "Mean", 66, "e"), ("std", "σ", 60, "e"), ("min", "Min", 62, "e"),
                            ("max", "Max", 62, "e"), ("pass", "Pass", 56, "e")):
@@ -415,11 +439,12 @@ class ProjectWindow(tk.Toplevel):
             self.res.column(c, width=w, anchor=a, stretch=c == "output")
         self.res.tag_configure("fail", foreground=style.FAIL)
         self.res.tag_configure("pass", foreground=style.PASS)
-        self.res.pack(fill="both", expand=True)
+        _scrollbars(rbox, self.res)
+        rbox.pack(fill="both", expand=True)
         self.res.bind("<<TreeviewSelect>>", lambda e: self._show_chart())
         self.res_sorter = Sorter(self.res)
         rb = ttk.Frame(left)
-        rb.pack(fill="x", pady=(4, 0))
+        rb.pack(fill="x", pady=(4, 0), side="bottom", before=rbox)
         ttk.Button(rb, text="Open results.csv", command=self.open_csv).pack(side="left")
         ttk.Button(rb, text="Terminal in run folder", command=self.open_folder).pack(side="left", padx=6)
         self.chart = FitImage(rp)              # follows the window and the dividers
@@ -433,23 +458,60 @@ class ProjectWindow(tk.Toplevel):
         nb.add(f, text="Inputs given")
         ttk.Label(f, style="Muted.TLabel", text=(
             "The values the selected step received from earlier steps, run by run (SPICE units).")).pack(anchor="w")
-        self.inp = ttk.Treeview(f, show="headings", height=10)
-        ys = ttk.Scrollbar(f, orient="vertical", command=self.inp.yview)
-        self.inp.configure(yscrollcommand=ys.set)
-        self.inp.pack(side="left", fill="both", expand=True)
-        ys.pack(side="right", fill="y")
+        ibox = ttk.Frame(f)
+        ibox.pack(fill="both", expand=True)
+        self.inp = ttk.Treeview(ibox, show="headings", height=10)
+        _scrollbars(ibox, self.inp)
 
         f = ttk.Frame(nb, padding=6)
         nb.add(f, text="Log")
         self.log = tk.Text(f, height=10, font=style.MONO, wrap="none")
-        self.log.pack(fill="both", expand=True)
+        _scrollbars(f, self.log)
 
-        lf = ttk.Frame(self, padding=8)
-        lf.pack(fill="x")
-        self.progress = ttk.Progressbar(lf, mode="determinate")
-        self.progress.pack(fill="x")
-        self.status = ttk.Label(lf, style="Muted.TLabel", text="")
-        self.status.pack(anchor="w")
+        # the buttons stay visible: the dividers and the window cannot shrink past them
+        self._steps_bar, self._res_bar, self._top_bar = bar, rb, top
+        for w in (pw, rp):
+            w.bind("<B1-Motion>", lambda e: self._clamp_dividers(), add="+")
+            w.bind("<ButtonRelease-1>", lambda e: self._clamp_dividers(), add="+")
+            w.bind("<Configure>", lambda e: self.after_idle(self._clamp_dividers), add="+")
+        self.after(200, self._set_minsize)
+
+    def _min_steps(self) -> int:
+        """The steps pane's least height: its title, two rows and its buttons."""
+        return self.steps_frame.winfo_children()[0].winfo_reqheight() + self._steps_bar.winfo_reqheight() + 80
+
+    def _min_results(self) -> int:
+        """The results pane's least height: its tabs, a few rows and its buttons."""
+        return self._res_bar.winfo_reqheight() + 140
+
+    def _clamp_dividers(self) -> None:
+        if not self.winfo_exists():
+            return
+        total = self.panes.winfo_height()
+        if total > 1:
+            lo, hi = self._min_steps(), total - self._min_results()
+            pos = self.panes.sashpos(0)
+            new = max(lo, min(pos, hi)) if hi >= lo else lo
+            if new != pos:
+                self.panes.sashpos(0, new)
+        width = self.res_panes.winfo_width()
+        if width > 1:
+            lo, hi = self._res_bar.winfo_reqwidth() + 8, width - 120
+            pos = self.res_panes.sashpos(0)
+            new = max(lo, min(pos, hi)) if hi >= lo else lo
+            if new != pos:
+                self.res_panes.sashpos(0, new)
+
+    def _set_minsize(self) -> None:
+        """The window cannot get narrower than its button rows, nor lower than its panes' least heights."""
+        if not self.winfo_exists():
+            return
+        self.update_idletasks()
+        w = max(self._top_bar.winfo_reqwidth(), self._steps_bar.winfo_reqwidth() + 16,
+                self._res_bar.winfo_reqwidth() + 140) + 16
+        fixed = sum(c.winfo_reqheight() for c in self.pack_slaves() if c is not self.panes and c is not self.desc)
+        h = fixed + 60 + self._min_steps() + self._min_results() + 30
+        self.minsize(w, h)
 
     # --- projects ----------------------------------------------------------------------
 
@@ -603,7 +665,8 @@ class ProjectWindow(tk.Toplevel):
             return                          # the person placed the divider: keep it
         self.steps.configure(height=max(4, min(n, 16)))
         # the sash can only be placed once the window has its size
-        self.after(100, lambda: self.winfo_exists() and self.panes.sashpos(0, self.steps_frame.winfo_reqheight()))
+        self.after(100, lambda: self.winfo_exists() and (
+            self.panes.sashpos(0, self.steps_frame.winfo_reqheight()), self._clamp_dividers()))
 
     def _sel_step(self) -> pj.Step | None:
         sel = self.steps.selection()
@@ -781,6 +844,7 @@ class ProjectWindow(tk.Toplevel):
             self.after(150, self._place_chart_divider)        # not shown yet
             return
         self.res_panes.sashpos(0, min(self._res_left.winfo_reqwidth() + 8, int(total * 0.6)))
+        self._clamp_dividers()
 
     def _show_chart(self) -> None:
         sel = self.res.selection()

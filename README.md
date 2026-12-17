@@ -293,6 +293,11 @@ start does and how long each part takes, add `--verbose`
 (`fossedalab --verbose`, `fossedalab-run -v TOOL ...`, `personal.sh --verbose`)
 or set `FOSSEDALAB_VERBOSE=1`. The messages go to stderr.
 
+To skip that preparation altogether, put `FOSSEDALAB_PODMAN_AS=root` in
+`~/.fossedalab.conf`: the tools then run as the container's root, which on your
+disk is you (the files you make are still yours), and the first start is as fast
+as the others. The default, `user`, runs them with your own ids.
+
 ## On your own Windows 11 PC (WSL2)
 
 **Untested:** not yet tried on a Windows PC.
