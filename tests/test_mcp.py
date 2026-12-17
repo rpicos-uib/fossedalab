@@ -605,5 +605,15 @@ r = subprocess.run([sys.executable, "-m", "fossedalab", "mcp", "-w", str(W)], en
                    input=json.dumps(init()) + "\n", timeout=120)
 check("mcp -w WORKSPACE (after the subcommand) works", r.returncode == 0 and '"serverInfo"' in r.stdout, r.stderr[-300:])
 
+# --print-setup: the commands for Claude Code (here and over ssh) and Claude Desktop; starts nothing
+e2 = dict(env, FOSSEDALAB_PREFIX="/opt/fl", FOSSEDALAB_SETUP_ENV=" FOSSEDALAB_RUNTIME=podman")
+r = subprocess.run([sys.executable, "-m", "fossedalab", "mcp", "-w", str(W), "--allow-edit", "--print-setup"],
+                   env=e2, capture_output=True, text=True, timeout=60)
+check("--print-setup: claude mcp add with the runner, the workspace and the flags",
+      r.returncode == 0 and f"-e FOSSEDALAB_RUNTIME=podman -- /opt/fl/bin/fossedalab-run fossedalab mcp -w {W} --allow-edit"
+      in r.stdout, r.stdout[-400:] + r.stderr[-300:])
+check("--print-setup: the ssh form and Claude Desktop's JSON",
+      "ssh -T -o BatchMode=yes" in r.stdout and '"mcpServers"' in r.stdout and '"serverInfo"' not in r.stdout)
+
 print(f"\n{'ALL PASS' if not fails else f'{len(fails)} FAILED: ' + ', '.join(fails)}")
 sys.exit(1 if fails else 0)

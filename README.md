@@ -269,6 +269,23 @@ bin/fossedalab selftest
 tests/run_all.sh                  # everything, on private Xvfb displays
 ```
 
+## On your own Linux computer
+
+Without a server: FOSSEDAlab and the tools run on your computer, in the
+IIC-OSIC-TOOLS image with Podman. One script does it all, as yourself (it asks
+for sudo only to install Podman and git if they are missing):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/rpicos-uib/fossedalab/main/install/personal.sh | bash
+```
+
+It puts FOSSEDAlab in `~/fossedalab-app`, writes `~/.fossedalab.conf`, adds
+FOSSEDAlab to the PATH in `~/.bashrc`, downloads the tools' image (about 15 GB,
+the first time only), runs the self-test (`--no-test` skips it), installs the
+tutorial's op-amp in `~/fossedalab`, and prints how to connect an AI assistant.
+Run it again to update. Then, in a new terminal: `fossedalab`.
+Needs 30 GB free and 8 GB of RAM (16 GB better).
+
 ## On your own Windows 11 PC (WSL2)
 
 **Untested:** not yet tried on a Windows PC.
@@ -293,8 +310,9 @@ Needs: Windows 11 with virtualization on (Task Manager > Performance > CPU:
    sudo apt install -y podman git x11-apps
    xeyes
    ```
-3. FOSSEDAlab, and its settings (the workspace will be `~/fossedalab`, so the
-   program goes to another folder):
+3. FOSSEDAlab, and its settings. `install/personal.sh` (previous section) does
+   this step and the next two; by hand (the workspace will be `~/fossedalab`,
+   so the program goes to another folder):
    ```
    git clone https://github.com/rpicos-uib/fossedalab.git ~/fossedalab-app
    cat > ~/.fossedalab.conf <<'CONF'
@@ -334,6 +352,19 @@ Desktop or any MCP client) over stdio. With Claude Code, on the server:
 ```bash
 claude mcp add fossedalab -- /opt/fosslab/bin/fossedalab-run fossedalab mcp -w ~/fossedalab
 ```
+
+`fossedalab mcp --print-setup` prints the exact commands for the computer it
+runs on (with its paths and settings): for Claude Code there, for Claude Code
+on another computer through ssh (the server runs here, the assistant on your
+laptop), and for Claude Desktop. Add `--allow-edit` before `--print-setup` to
+get them with that option. Through ssh:
+
+```bash
+claude mcp add --scope user fossedalab -- ssh -T -o BatchMode=yes SERVER /opt/fosslab/bin/fossedalab-run fossedalab mcp -w '~/fossedalab'
+```
+
+(ssh must log in without asking for a password. To see what the assistant
+shows on the screen, open the Library Manager on the server, e.g. in X2Go.)
 
 - **Read and run by default.** The assistant sees the libraries, cells,
   hierarchy, schematics and setups, runs a testbench (the nominal run with its

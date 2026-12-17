@@ -558,6 +558,12 @@ def cmd_status(ws: Workspace, args) -> int:
 
 
 def cmd_mcp(ws: Workspace, args) -> int:
+    if args.print_setup:
+        from .mcp.setup import print_setup
+        flags = [f for f, on in (("--allow-edit", args.allow_edit), ("--allow-destructive", args.allow_destructive),
+                                 ("--allow-pdk", args.allow_pdk)) if on]
+        print(print_setup(ws.root, flags))
+        return 0
     from .mcp.server import main as mcp_main
 
     return mcp_main(ws, allow_edit=args.allow_edit, allow_destructive=args.allow_destructive,
@@ -812,6 +818,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="with --allow-edit: also delete and rename cells, and move libraries to another workspace")
     s.add_argument("--allow-pdk", action="store_true",
                    help="with --allow-edit: also save new PDK descriptions for this user (never for students)")
+    s.add_argument("--print-setup", action="store_true",
+                   help="print the commands that connect an assistant to this server (Claude Code, also over "
+                        "ssh; Claude Desktop), and start nothing")
     s.set_defaults(func=cmd_mcp)
 
     s = sub.add_parser("selftest", help="check every tool and flow on real PDK data (an inverter)")

@@ -10,7 +10,9 @@
 <h3>1. Connecting the assistant</h3>
 <p>The client starts the server itself, as a program it talks to through its input and output. On the server where FOSSEDAlab runs, in a terminal, tell Claude Code about it once:</p>
 <pre><code>claude mcp add fossedalab -- {{prefix}}/bin/fossedalab-run fossedalab mcp -w ~/fossedalab</code></pre>
-<p>Then start <code>claude</code> in any folder: <code>/mcp</code> lists <em>fossedalab</em> as connected. <code>-w</code> names the workspace it works in; leave it out for the one you used last. On your own computer (Podman or WSL) the command is the same, with the <code>fossedalab-run</code> of your copy of FOSSEDAlab (<code>~/fossedalab-app/bin/fossedalab-run</code>). Any other MCP client takes the same command in its settings.</p>
+<p>Then start <code>claude</code> in any folder: <code>/mcp</code> lists <em>fossedalab</em> as connected. <code>-w</code> names the workspace it works in; leave it out for the one you used last. <code>fossedalab mcp --print-setup</code> prints the exact commands for the computer it runs on: for Claude Code there, for Claude Desktop, and for Claude Code on <em>another</em> computer through ssh. With that last one the assistant runs on your laptop and FOSSEDAlab on the server:</p>
+<pre><code>claude mcp add --scope user fossedalab -- ssh -T -o BatchMode=yes SERVER {{prefix}}/bin/fossedalab-run fossedalab mcp -w '~/fossedalab'</code></pre>
+<p>(ssh must log in without asking for a password; to see what the assistant shows on the screen, keep the Library Manager open on the server, in X2Go.) FOSSEDAlab on your own computer (<code>install/personal.sh</code> in the README) ends by printing these commands. Any other MCP client takes the same command in its settings.</p>
 <div class="fl-note">The server works on one workspace, and only inside it: every path it is given must be in the workspace (or, read only, in the PDK). It never sees the rest of your files.</div>
 
 <h3>2. What it can do</h3>
