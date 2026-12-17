@@ -104,7 +104,7 @@ check "shared example built" test -f $P/shared/micro-2026/libs/opamp_tut/opamp/o
 check "shared example: no 'work' library" bash -c "! grep -q 'DEFINE work' $P/shared/micro-2026/fossedalab.lib"
 check "students include it read only" grep -qx "INCLUDE $P/shared/micro-2026/fossedalab.lib" /home/bob/fossedalab-micro-2026/fossedalab.lib
 check "shared copy readable by the course only" bash -c "stat -c '%a %G' $P/shared/micro-2026 | grep -qx '750 fl-micro-2026'"
-check "public index" grep -q '^micro-2026 active rX pdk=ihp-sg13g2 Microelectronics 2026' $P/courses/index
+check "public index" grep -q '^micro-2026 active rX pdk=ihp-sg13g2 assistant=on Microelectronics 2026' $P/courses/index
 check "student workspace: the course's PDK" grep -qx 'PDK ihp-sg13g2' /home/bob/fossedalab-micro-2026/fossedalab.lib
 check "list shows the title, not the pdk" bash -c "$FC list | grep micro-2026 | grep -q ' Microelectronics 2026'"
 check "list as teacher shows the course" bash -c "su tina -s /bin/bash -c '$FC list' | grep -q micro-2026"
@@ -124,6 +124,16 @@ check "rw: own copy owned by the student" bash -c "stat -c %U /home/carl/fosseda
 check "rw: shared INCLUDE replaced by DEFINE" bash -c "f=/home/bob/fossedalab-micro-2026/fossedalab.lib; ! grep -q '^INCLUDE' \$f && grep -q '^DEFINE opamp_tut libs/opamp_tut' \$f"
 check "access now rwX" has_acl /home/bob/fossedalab-micro-2026 "group:fl-micro-2026-t:rwx"
 check "applying twice changes nothing" bash -c "SUDO_USER=tina $FC apply /tmp/c2.course >/dev/null 2>&1 && [ \"\$(grep -c '^DEFINE opamp_tut' /home/bob/fossedalab-micro-2026/fossedalab.lib)\" = 1 ]"
+
+# the AI assistant off (an exam), then on again
+{ cat /tmp/c2.course; echo "assistant off"; } > /tmp/cexam.course
+SUDO_USER=tina $FC apply /tmp/cexam.course >/dev/null 2>&1
+check "assistant off: in the public index" grep -q '^micro-2026 active rwX pdk=ihp-sg13g2 assistant=off Microelectronics 2026' $P/courses/index
+check "assistant off: list still shows the title" bash -c "$FC list | grep micro-2026 | grep -q ' Microelectronics 2026'"
+sed 's/^assistant off/assistant maybe/' /tmp/cexam.course > /tmp/cbadas.course
+check "assistant: a bad value refused" bash -c "! SUDO_USER=tina $FC apply /tmp/cbadas.course"
+SUDO_USER=tina $FC apply /tmp/c2.course >/dev/null 2>&1
+check "assistant on again" grep -q '^micro-2026 active rwX pdk=ihp-sg13g2 assistant=on ' $P/courses/index
 
 # a file from a newer FOSSEDAlab is refused
 sed 's/^format   1/format   9/' /tmp/c2.course > /tmp/c9.course

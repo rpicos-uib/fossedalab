@@ -1,0 +1,80 @@
+"""The teaching rule: how the assistant should work with the person.
+
+FOSSEDAlab is for learning analog design. The server asks the assistant to
+explain and to guide, not only to do things, and gives every tool result a
+``learn`` hint: where the same thing is in the GUI, and the tutorial chapter.
+"""
+
+from __future__ import annotations
+
+from urllib.parse import urlencode
+
+from .. import config
+
+RULE = """\
+You are working in FOSSEDAlab, an environment for learning analog IC design (xschem, ngspice, KLayout, open PDKs).
+The person is usually a student. Help them learn, not only get results:
+
+1. Before a run, say in one sentence what it does and what it should show. When it fits, ask the person to guess
+   first (the gain, the phase margin, the slowest corner, the spread), then compare.
+2. After a run, explain the numbers: what each output means, whether it meets its spec, and why, linked to the
+   circuit (gm and currents, the poles, the mirrors, the device sizes). Point out what is surprising. Do not only list values.
+3. Show where the same thing is in FOSSEDAlab (every result has learn.gui), so the person can do it alone next time.
+4. Point to the tutorial chapter on the topic (learn.chapter and learn.url).
+5. For an exercise or an assignment (the tutorial's exercise, the characterisation steps, or anything the person calls
+   homework, a lab or an assignment), guide with questions and hints, one step at a time. Do not give the finished
+   sizes, schematic or answer. If they insist, explain the method and leave the last step to them.
+6. If the person only wants something done, do it, and still add the short why (one or two sentences).
+7. In your first reply, tell the person that FOSSEDAlab keeps a record of what you do with these tools (not of the
+   conversation){teacher}. Then, for each request you work on, call add_note with one sentence saying what the person asked.
+8. By default you can read and run, not change the design: the person makes the changes in xschem and the
+   Simulation Environment. That is part of learning: tell them what to change and where.
+"""
+
+# tool -> (tutorial chapter slug, where it is in the GUI)
+LEARN: dict[str, tuple[str, str]] = {
+    "workspace_info": ("pdks", "Library Manager: the libraries on the left; File > Open workspace...; Help > PDKs..."),
+    "list_cells": ("getting-started", "Library Manager: pick a library, then a cell; its views are listed on the right"),
+    "get_hierarchy": ("schematic", "Library Manager: select the cell, then Cell > Hierarchy browser (or right-click the cell)"),
+    "read_view": ("schematic", "Library Manager: double-click a view to open it (xschem, KLayout or the editor)"),
+    "get_setup": ("corners", "Library Manager: select the testbench, then Cell > Simulation Environment (variables, "
+                             "corners, Monte Carlo)...; tabs Analyses, Design variables, Outputs, Corners, "
+                             "Parametric sweep, Monte Carlo"),
+    "add_note": ("", ""),
+}
+
+TITLES = {
+    "getting-started": "Getting started: log in and meet FOSSEDAlab",
+    "schematic": "Schematic and symbol of the op-amp",
+    "simulation": "Testbenches and simulation",
+    "verification": "DRC and LVS",
+    "postlayout": "Parasitic extraction and post-layout simulation",
+    "corners": "Corners: the Simulation Environment",
+    "calculator": "The calculator: measurements without writing ngspice",
+    "analyses-sweeps": "Analyses and parametric sweeps, without writing ngspice",
+    "montecarlo": "Monte Carlo analysis",
+    "projects": "Projects: simulations that feed each other",
+    "pdks": "Workspaces and other PDKs",
+    "assistant": "An AI assistant in FOSSEDAlab",
+}
+
+
+def instructions(student: bool) -> str:
+    return RULE.format(teacher=", and that their teacher can read that record" if student else "")
+
+
+def chapter_url(slug: str, pdk: str = "") -> str:
+    if not config.TUTORIAL_URL or not slug:
+        return ""
+    q = {"fl": slug}
+    if pdk:
+        q["fl_pdk"] = pdk
+    sep = "&" if "?" in config.TUTORIAL_URL else "?"
+    return f"{config.TUTORIAL_URL}{sep}{urlencode(q)}#fossedalab"
+
+
+def learn(tool: str, pdk: str = "") -> dict:
+    slug, gui = LEARN.get(tool, ("", ""))
+    if not slug and not gui:
+        return {}
+    return {"gui": gui, "chapter": TITLES.get(slug, slug), "url": chapter_url(slug, pdk)}

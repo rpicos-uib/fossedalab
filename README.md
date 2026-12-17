@@ -326,6 +326,31 @@ No windows? `echo $DISPLAY` must say `:0`; run `wsl --update` and
 the RAM: for big Monte Carlo runs, raise it in `%UserProfile%\.wslconfig`
 (`[wsl2]` then `memory=12GB`).
 
+## Use FOSSEDAlab from an AI assistant (MCP)
+
+`fossedalab mcp` serves a workspace to an AI assistant (Claude Code, Claude
+Desktop or any MCP client) over stdio. With Claude Code, on the server:
+
+```bash
+claude mcp add fossedalab -- /opt/fosslab/bin/fossedalab-run fossedalab mcp -w ~/fossedalab
+```
+
+- **Read and run by default.** The assistant sees the libraries, cells,
+  hierarchy, schematics and setups. Simulations, corners, Monte Carlo and the
+  flows come in the next steps of `docs/design-mcp.md`. It changes nothing
+  unless the server is started with `--allow-edit` (`--allow-destructive`
+  also allows deleting, renaming and importing).
+- **A learning tool.** The server asks the assistant to explain each run,
+  to point to the menu that does the same and to the tutorial chapter, and to
+  guide exercises with hints instead of solving them.
+- **A record.** Every call is written to `.fossedalab/assistant/log.jsonl` in
+  the workspace (tools, runs, files changed; not the conversation). The first
+  result of every session says so. Students are told that their teacher can
+  read it (the supervisor's view of it is step 5 of the design).
+- **Exams.** `assistant off` in a course file (Supervisor > Courses: *Allow
+  the AI assistant*) turns the server off for that course's students until it
+  is turned on again.
+
 ## The tutorial's example
 
 `fossedalab example opamp` writes the reference library `opamp_tut`: a two-stage

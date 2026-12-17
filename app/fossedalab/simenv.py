@@ -272,14 +272,19 @@ class Setup:
         if name is not None:
             self.name = views_name(name)
         p = self.path(ws, lib, cell, self.name)
+        p.write_text(json.dumps(self.to_json(), indent=2) + "\n")
+        return p
+
+    def to_json(self) -> dict:
+        """As saved in <cell>[.<name>].simenv.json."""
+
         d = asdict(self)
         d.pop("name")
         d["corners"] = [c.to_json() for c in self.corners]
         # (as the testbench has them: nothing to keep, they are read from it)
         d["analyses"] = [a.to_json() for a in self.analyses] if an.changed(self.analyses) else []
         d["sweep"] = self.sweep.to_json()
-        p.write_text(json.dumps(d, indent=2) + "\n")
-        return p
+        return d
 
 
 def views_name(name: str) -> str:

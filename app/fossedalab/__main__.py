@@ -556,6 +556,12 @@ def cmd_status(ws: Workspace, args) -> int:
     return 0
 
 
+def cmd_mcp(ws: Workspace, args) -> int:
+    from .mcp.server import main as mcp_main
+
+    return mcp_main(ws, allow_edit=args.allow_edit, allow_destructive=args.allow_destructive)
+
+
 def cmd_selftest(ws: Workspace, args) -> int:
     from .selftest import run_selftest
 
@@ -792,6 +798,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("status", help="verification status of every cell").set_defaults(func=cmd_status)
 
+    s = sub.add_parser("mcp", help="serve this workspace to an AI assistant (MCP over stdio): "
+                       "read and run by default; every call is recorded in .fossedalab/assistant/")
+    s.add_argument("--allow-edit", action="store_true",
+                   help="also let the assistant change setups and make new cells (off by default)")
+    s.add_argument("--allow-destructive", action="store_true",
+                   help="with --allow-edit: also delete, rename and import")
+    s.set_defaults(func=cmd_mcp)
+
     s = sub.add_parser("selftest", help="check every tool and flow on real PDK data (an inverter)")
     s.add_argument("--dir", help="where to build the test workspace (default: a temp dir)")
     s.add_argument("--pdk", help="the PDK to test (default ihp-sg13g2; see: fossedalab pdks)")
@@ -804,7 +818,7 @@ def main(argv: list[str] | None = None) -> int:
     if not getattr(args, "func", None):
         args.func, args.supervisor, args.select = cmd_gui, False, None
     ws = workspace_from_env(args.workspace)
-    if args.func not in (cmd_gui, cmd_selftest, cmd_init, cmd_pdks, cmd_pdk_detect):
+    if args.func not in (cmd_gui, cmd_selftest, cmd_init, cmd_pdks, cmd_pdk_detect, cmd_mcp):
         if not ws.exists():
             if ws.readonly:
                 sys.exit(f"fossedalab: no workspace in {ws.root}")

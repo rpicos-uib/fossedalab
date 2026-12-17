@@ -10,6 +10,7 @@
     library  opamp_tut              # its library name
     pdk      ihp-sg13g2             # the students' PDK, fixed once applied (only if not IHP)
     tutorial https://memristors.uib.es/index.php/education/fosslab/
+    assistant off                   # the AI assistant (fossedalab mcp): on | off (only if off)
     student  bob    Bob Smith
     student  carol  Carol Jones
 
@@ -17,7 +18,7 @@ On the server (install/fossedalab-course, run as root with sudo):
 
     $PREFIX/courses/<id>.course      the applied course (root:fl-<id>-t, 640)
     $PREFIX/courses/<id>.passwords   first passwords of new local accounts (same)
-    $PREFIX/courses/index            id, state, access, title of every course (public)
+    $PREFIX/courses/index            id, state, access, pdk=, assistant=, title of every course (public)
     $PREFIX/shared/<id>/             the course's shared example library (ro)
     groups fl-<id> (students), fl-<id>-t (its teachers)
     ~student/fossedalab-<id>/           the student's workspace for the course
@@ -43,6 +44,7 @@ ACCESS = {"rX": "read only", "rwX": "read and write"}
 EXAMPLE = {"none": "no example library", "ro": "one shared copy, read only",
            "rw": "a copy of their own, read-write"}
 STATES = ("active", "archived")
+ASSISTANT = ("on", "off")      # the AI assistant (fossedalab mcp); off for an exam
 LEGACY_ID = "default"
 DEFAULT_PDK = "ihp-sg13g2"
 EXAMPLE_PDKS = ("ihp-sg13g2", "sky130A", "ihp-sg13cmos5l", "gf180mcuD")   # the tutorial's op-amp exists for these (examples/opamp.py KITS)
@@ -61,6 +63,7 @@ class Course:
     tutorial: str = ""
     students: list[tuple[str, str]] = field(default_factory=list)   # (user, full name)
     pdk: str = "ihp-sg13g2"
+    assistant: str = "on"
 
     # --- names on the server ---------------------------------------------------------
 
@@ -110,6 +113,8 @@ class Course:
                 c.tutorial = rest
             elif key == "pdk":
                 c.pdk = rest
+            elif key == "assistant":
+                c.assistant = rest
             elif key == "student":
                 user, _, full = rest.partition(" ")
                 c.students.append((user, full.strip()))
@@ -134,6 +139,8 @@ class Course:
             out.append(f"tutorial {self.tutorial}")
         if self.pdk != DEFAULT_PDK:          # older servers do not know the keyword
             out.append(f"pdk      {self.pdk:<22s} # fixed once the course is applied")
+        if self.assistant != "on":           # older servers do not know the keyword
+            out.append(f"assistant {self.assistant:<21s} # the AI assistant (fossedalab mcp): on | off")
         out += [f"student  {u:<14s} {n}".rstrip() for u, n in self.students]
         return "\n".join(out) + "\n"
 
@@ -144,6 +151,8 @@ class Course:
                      "at most 24 characters")
         if self.state not in STATES:
             p.append(f"state '{self.state}': use {' or '.join(STATES)}")
+        if self.assistant not in ASSISTANT:
+            p.append(f"assistant '{self.assistant}': use on or off")
         if self.access not in ACCESS:
             p.append(f"access '{self.access}': use rX or rwX")
         if self.example not in EXAMPLE:
@@ -175,7 +184,8 @@ def workspace_of(course_id: str, home: Path) -> Path:
 # --- where courses live ----------------------------------------------------------------
 
 def applied_dir() -> Path:
-    return config.PREFIX / "courses"
+    d = os.environ.get("FOSSEDALAB_COURSES_DIR")       # tests only
+    return Path(d) if d else config.PREFIX / "courses"
 
 
 def draft_dir() -> Path:
@@ -252,12 +262,14 @@ def public_index() -> list[dict]:
     for ln in lines:
         parts = ln.split(None, 3)
         if len(parts) >= 3 and not ln.startswith("#"):
-            pdk, title = DEFAULT_PDK, parts[3] if len(parts) > 3 else ""
-            if title.startswith("pdk="):                   # indexes written since the PDK choice
+            # since the PDK choice: pdk=<name>; since the MCP server: assistant=on|off
+            keys, title = {"pdk": DEFAULT_PDK, "assistant": "on"}, parts[3] if len(parts) > 3 else ""
+            while title.split(" ", 1)[0].partition("=")[0] in keys and "=" in title.split(" ", 1)[0]:
                 first, _, title = title.partition(" ")
-                pdk = first[4:] or DEFAULT_PDK
-            out.append({"id": parts[0], "state": parts[1], "access": parts[2], "pdk": pdk,
-                        "title": title.strip() or parts[0]})
+                k, _, v = first.partition("=")
+                keys[k] = v or keys[k]
+            out.append({"id": parts[0], "state": parts[1], "access": parts[2], "pdk": keys["pdk"],
+                        "assistant": keys["assistant"], "title": title.strip() or parts[0]})
     return out
 
 
@@ -304,13 +316,14 @@ def changes(old: Course | None, new: Course) -> list[str]:
                 f"{len(new.students)} students (accounts that do not exist yet are created)",
                 f"teachers' access: {ACCESS.get(new.access, new.access)}",
                 f"example library: {EXAMPLE.get(new.example, new.example)}",
-                f"PDK: {new.pdk} (fixed from now on)"]
+                f"PDK: {new.pdk} (fixed from now on)",
+                f"AI assistant: {new.assistant}"]
     out = []
     if old.pdk != new.pdk:
         out.append(f"PDK: {old.pdk} -> {new.pdk}: NOT POSSIBLE (a course's PDK is fixed: create a new course)")
     for attr, label in (("title", "title"), ("state", "state"), ("access", "teachers' access"),
                         ("example", "example library"), ("library", "library name"),
-                        ("tutorial", "tutorial")):
+                        ("tutorial", "tutorial"), ("assistant", "AI assistant")):
         a, b = getattr(old, attr), getattr(new, attr)
         if a != b:
             out.append(f"{label}: {a or '-'} -> {b or '-'}")

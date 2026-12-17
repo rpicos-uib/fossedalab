@@ -171,6 +171,7 @@ class CourseWindow(tk.Toplevel):
         self._intro("Teaching", "How the course works.")
         self.access_var, self.example_var = tk.StringVar(), tk.StringVar()
         self.library_var, self.tutorial_var = tk.StringVar(), tk.StringVar()
+        self.assistant_var = tk.BooleanVar(value=True)
         lf = ttk.LabelFrame(f, text="Teachers in the students' work", padding=8)
         lf.pack(fill="x", pady=(0, 10))
         for v, text in (("rX", "Read only: see and run their designs, never change them"),
@@ -191,6 +192,13 @@ class CourseWindow(tk.Toplevel):
         g.pack(fill="x")
         ttk.Label(g, text="Tutorial (Help > Tutorial)").pack(side="left")
         ttk.Entry(g, textvariable=self.tutorial_var, width=60).pack(side="left", padx=6)
+        lf = ttk.LabelFrame(f, text="AI assistant", padding=8)
+        lf.pack(fill="x", pady=(10, 0))
+        ttk.Checkbutton(lf, text="Allow the AI assistant (MCP server, fossedalab mcp)",
+                        variable=self.assistant_var).pack(anchor="w")
+        ttk.Label(lf, text="Turn it off before an exam and on again afterwards (apply the course each time). "
+                  "Its work is recorded, and you see it in the Roster.",
+                  style="Muted.TLabel", wraplength=640, justify="left").pack(anchor="w", pady=(2, 0))
 
     def _page_review(self) -> None:
         f = self.pages["Review"]
@@ -218,6 +226,7 @@ class CourseWindow(tk.Toplevel):
         self.example_var.set(c.example)
         self.library_var.set(c.library)
         self.tutorial_var.set(c.tutorial)
+        self.assistant_var.set(c.assistant != "off")
 
     def _fill_students(self, students: list[tuple[str, str]]) -> None:
         old = cr.applied(self.id_var.get().strip()) if self.id_var.get().strip() else None
@@ -240,7 +249,8 @@ class CourseWindow(tk.Toplevel):
                          access=self.access_var.get(), example=self.example_var.get(),
                          library=self.library_var.get().strip() or "opamp_tut",
                          tutorial=self.tutorial_var.get().strip(), students=self._students(),
-                         pdk=self.pdk_var.get() or cr.DEFAULT_PDK)
+                         pdk=self.pdk_var.get() or cr.DEFAULT_PDK,
+                         assistant="on" if self.assistant_var.get() else "off")
 
     # --- actions ------------------------------------------------------------------------
 
