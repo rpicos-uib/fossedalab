@@ -56,7 +56,7 @@ def register(server, ctx, destructive: bool) -> None:
         files = [rel(p) for p in entry.get("changed", [])]
         if ctx.record:
             ctx.record.write("change", tool=tool, what=entry["what"], undo=entry["n"], files=files)
-        ipc.send({"cmd": "refresh"})                      # a running Library Manager shows it
+        ipc.send({"cmd": "refresh", "ws": str(ws.root)})  # a running Library Manager shows it
         return {"done": entry["what"], "changed": files, "undo": "undo_last puts it back", **(extra or {})}
 
     def do(tool: str, what: str, paths: list[Path], func):
@@ -267,7 +267,7 @@ def register(server, ctx, destructive: bool) -> None:
             raise ToolError(str(e))
         if ctx.record:
             ctx.record.write("undo", what=entry["what"], undo=entry["n"])
-        ipc.send({"cmd": "refresh"})
+        ipc.send({"cmd": "refresh", "ws": str(ws.root)})
         return {"undone": entry["what"], "made": entry["time"],
                 "restored": [rel(it["path"]) for it in entry["items"]]}
 
@@ -351,7 +351,7 @@ def register(server, ctx, destructive: bool) -> None:
                             undo=f"from {ws.root}")
             except OSError:
                 pass
-            ipc.send({"cmd": "refresh"})
+            ipc.send({"cmd": "refresh", "ws": str(tw.root)})      # a manager showing the other one
             return {"to": str(tw.root), "libraries there": added,
                     "next": "open that workspace in the Library Manager (File > Open workspace...) to see them"
                             + ("; undo_last (here) brings them back" if move else "")}

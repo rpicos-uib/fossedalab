@@ -10,6 +10,8 @@ next time (and the supervisor sees it).
 from __future__ import annotations
 
 import gc
+import hashlib
+import json
 import queue
 import re
 import threading
@@ -21,6 +23,7 @@ from tkinter import messagebox, simpledialog, ttk
 from .. import analyses as an, calculator as calc, simenv, flows, tools, views
 from ..workspace import Workspace
 from . import style
+from .fitimage import FitImage
 
 
 class RowDialog(tk.Toplevel):
@@ -333,6 +336,8 @@ class SimEnvWindow(tk.Toplevel):
         style.apply(self)
         self._build()
         self._fill_all()
+        self._mark_clean()
+        self.bind("<FocusIn>", lambda e: self.check_outside() if e.widget is self else None)
         self.after(100, self._poll)
 
     # --- layout -------------------------------------------------------------------------
@@ -546,7 +551,7 @@ class SimEnvWindow(tk.Toplevel):
         self.res_tree.tag_configure("pass", foreground=style.PASS)
         self.res_tree.bind("<<TreeviewSelect>>", lambda e: self._show_hist())
         pw.add(left, weight=1)
-        self.hist = ttk.Label(pw, anchor="center")
+        self.hist = FitImage(pw)                # follows the window and the divider
         pw.add(self.hist, weight=3)
         rb = ttk.Frame(f)
         rb.pack(fill="x")
@@ -680,6 +685,7 @@ class SimEnvWindow(tk.Toplevel):
             messagebox.showerror("FOSSEDAlab", str(e), parent=self)
             return
         self._fill_all()
+        self._mark_clean()
         self._say(f"setup '{name or 'default'}'")
 
     def save_as(self) -> None:
@@ -703,6 +709,7 @@ class SimEnvWindow(tk.Toplevel):
         if not self.ws.readonly:
             self._say(f"setup saved: {self.setup.save(self.ws, self.lib, self.cell)}")
         self._fill_all()
+        self._mark_clean()
 
     def _fill_vars(self) -> None:
         self.var_tree.delete(*self.var_tree.get_children())
@@ -1104,7 +1111,7 @@ class SimEnvWindow(tk.Toplevel):
 
     # --- running ------------------------------------------------------------------------
 
-    def _read_mc(self) -> bool:
+    def _read_mc(self, quiet: bool = False) -> bool:
         self._read_corners()
         self.setup.wave = self.wave_var.get().strip()
         self.setup.wave_logx = bool(self.wave_log.get())
@@ -1116,18 +1123,66 @@ class SimEnvWindow(tk.Toplevel):
                                                    int(self.mc_seed.get()), int(self.mc_jobs.get()))
             return True
         except ValueError:
-            messagebox.showerror("FOSSEDAlab", "Monte Carlo: runs, seed and jobs must be integers.", parent=self)
+            if not quiet:
+                messagebox.showerror("FOSSEDAlab", "Monte Carlo: runs, seed and jobs must be integers.", parent=self)
             return False
+
+    # --- the setup changed outside this window (the AI assistant, another window) -----------
+
+    def _disk_digest(self) -> str:
+        try:
+            return hashlib.sha1(simenv.Setup.path(self.ws, self.lib, self.cell, self.setup.name).read_bytes()).hexdigest()
+        except OSError:
+            return ""
+
+    def _mark_clean(self) -> None:
+        """What is on disk and in this window now agree."""
+        self._disk = self._disk_digest()
+        self._mem = json.dumps(self.setup.to_json(), sort_keys=True)
+
+    def _dirty(self) -> bool:
+        """Edits in this window that are not saved yet."""
+        if not self._read_mc(quiet=True):
+            return True
+        return json.dumps(self.setup.to_json(), sort_keys=True) != getattr(self, "_mem", "")
+
+    def check_outside(self) -> bool:
+        """If the setup's file changed since this window loaded or saved it, load it
+        again; with unsaved edits here, ask first. True if it was reloaded."""
+
+        if self.busy or not hasattr(self, "_disk"):
+            return False
+        now = self._disk_digest()
+        if now == self._disk or not now:
+            return False
+        name = self.setup.name or "default"
+        if self._dirty() and not messagebox.askyesno(
+                "FOSSEDAlab", f"The setup '{name}' was changed outside this window (by the AI assistant, "
+                "or in another window).\n\nLoad the new version? Your changes here since the last save are lost.\n"
+                "(No: keep yours; saving replaces the other version.)", parent=self):
+            self._disk = now                # asked once per outside change
+            return False
+        try:
+            self.setup = simenv.Setup.load(self.ws, self.lib, self.cell, self.setup.name)
+        except flows.FlowError as e:
+            self._say(str(e))
+            return False
+        self._fill_all()
+        self._mark_clean()
+        self._say(f"setup '{name}' reloaded: it was changed outside this window")
+        return True
 
     def save(self, quiet: bool = False) -> None:
         if not self._read_mc():
             return
+        self.check_outside()                # never overwrite a newer version unasked
         if self.ws.readonly:
             if not quiet:
                 messagebox.showinfo("FOSSEDAlab", "Read-only workspace: the setup is used but not saved.",
                                     parent=self)
             return
         p = self.setup.save(self.ws, self.lib, self.cell)
+        self._mark_clean()
         self._say(f"setup saved: {p}")
 
     def run(self, kind: str) -> None:
@@ -1290,9 +1345,7 @@ class SimEnvWindow(tk.Toplevel):
         name = "waves" if sel[0] == "__waves" else f"{prefix}_{sel[0]}"
         png = Path(self.last.run_dir) / f"{name}.png"
         if png.is_file():
-            img = tk.PhotoImage(file=str(png))
-            self.images = [img]
-            self.hist.configure(image=img)
+            self.hist.show(png)
 
     def open_csv(self) -> None:
         if self.last:

@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 
 from .. import __version__
 from ..workspace import Workspace
-from . import record, teaching, tools_edit, tools_jobs, tools_pdk, tools_read, tools_run
+from . import record, teaching, tools_edit, tools_gui, tools_jobs, tools_pdk, tools_read, tools_run
 from .jobs import Jobs
 from .protocol import Server, Tool, ToolError, text
 
@@ -106,6 +106,7 @@ def build(ws: Workspace, allow_edit: bool = False, allow_destructive: bool = Fal
     if ctx.flags["allow_edit"]:
         do = tools_edit.register(server, ctx, destructive=ctx.flags["allow_destructive"])
     tools_pdk.register(server, ctx, allow=ctx.flags["allow_pdk"], record_change=do)
+    tools_gui.register(server, ctx)
     server.add(Tool("add_note",
                     "Write one sentence into FOSSEDAlab's record of this session: what the person asked you to do. "
                     "Call it for each new request. The record is part of the workspace (students: their teacher "

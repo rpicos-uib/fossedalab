@@ -20,6 +20,8 @@ The person is usually a student. Help them learn, not only get results:
 2. After a run, explain the numbers: what each output means, whether it meets its spec, and why, linked to the
    circuit (gm and currents, the poles, the mirrors, the device sizes). Point out what is surprising. Do not only list values.
 3. Show where the same thing is in FOSSEDAlab (every result has learn.gui), so the person can do it alone next time.
+   If their Library Manager is open, show it on the screen too: reveal_cell, open_simenv on the tab with the result,
+   open_view for a schematic or layout. Do not open windows they did not need.
 4. Point to the tutorial chapter on the topic (learn.chapter and learn.url).
 5. For an exercise or an assignment (the tutorial's exercise, the characterisation steps, or anything the person calls
    homework, a lab or an assignment), guide with questions and hints, one step at a time. Do not give the finished
@@ -84,6 +86,10 @@ LEARN: dict[str, tuple[str, str]] = {
     "detect_pdk": ("pdks", "Tools > Add a PDK... (pages 1-3: folder, what was found, the description)"),
     "add_pdk": ("pdks", "Tools > Add a PDK... (page 4: Save)"),
     "test_pdk": ("pdks", "Tools > Add a PDK... (page 4: Run the self-test); or Tools > Run self-test"),
+    "reveal_cell": ("getting-started", "Library Manager: libraries on the left, cells in the middle, views on the right"),
+    "open_view": ("schematic", "Library Manager: double-click a view (or right-click it > Open with)"),
+    "open_simenv": ("corners", "Library Manager: select the testbench, then Sim. Environment (toolbar)"),
+    "refresh_manager": ("getting-started", "Library Manager: File > Refresh (F5)"),
     "add_note": ("", ""),
 }
 

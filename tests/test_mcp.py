@@ -17,7 +17,8 @@ T = Path(sys.argv[1]).resolve()
 T.mkdir(parents=True, exist_ok=True)
 APP = Path(__file__).resolve().parent.parent / "app"
 env = dict(os.environ, HOME=str(T / "home"), XDG_CONFIG_HOME=str(T / "home" / ".config"),
-           PYTHONPATH=str(APP))
+           PYTHONPATH=str(APP), FOSSEDALAB_IPC_DIR=str(T / "ipc"))      # never a real Library Manager
+(T / "ipc").mkdir(parents=True, exist_ok=True)
 for v in ("FOSSEDALAB_WORKSPACE", "FOSSEDALAB_WORKSPACE_SET", "FOSSEDALAB_FROM_TOOL", "FOSSEDALAB_COURSES",
           "FOSSEDALAB_COURSES_DIR"):
     env.pop(v, None)
@@ -590,6 +591,14 @@ check("course changes: in words", "AI assistant: on -> off" in course.changes(
 # --- not a workspace ---------------------------------------------------------------------
 rep, _, _ = session(T / "nothing", [init(), call(2, "workspace_info")])
 check("no workspace: says so, creates nothing", rep[2]["result"]["isError"] and not (T / "nothing").exists())
+
+# GUI tools without a Library Manager: refused, in words (tests/test_gui_tools.py has one running)
+rep17, _, _ = session(W, [init(), {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+                          call(3, "reveal_cell", lib="opamp_tut", cell="opamp")])
+check("GUI tools offered by default", {"reveal_cell", "open_view", "open_simenv", "refresh_manager"}
+      <= {x["name"] for x in rep17[2]["result"]["tools"]})
+check("reveal_cell without a Library Manager: says so", rep17[3]["result"]["isError"]
+      and "no Library Manager is running" in texts(rep17[3])[-1], texts(rep17[3]))
 
 # -w after the subcommand, as in the README's "claude mcp add ... fossedalab mcp -w ~/fossedalab"
 r = subprocess.run([sys.executable, "-m", "fossedalab", "mcp", "-w", str(W)], env=env, capture_output=True, text=True,

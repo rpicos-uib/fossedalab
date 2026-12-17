@@ -198,7 +198,10 @@ def _new(root, s: ttk.Style) -> None:
                 bordercolor=BG, lightcolor=BG, darkcolor=BG)
     s.map("TScrollbar", background=[("active", HOVER)])
     s.configure("TPanedwindow", background=BG)
-    s.configure("Sash", sashthickness=8, gripcount=0, background=BG, lightcolor=BG, bordercolor=BG)
+    # dividers between panes: a visible grip, so they can be found and dragged
+    s.configure("Sash", sashthickness=9, gripcount=24, background="#dde2e9", lightcolor="#ffffff",
+                darkcolor="#5b6470", bordercolor="#dde2e9")
+    s.map("Sash", background=[("active", "#c3cad4")])
     s.configure("TSeparator", background=LINE)
     _common(s, semi, big)
     s.configure("Head.TLabel", font=semi, foreground=TEXT)

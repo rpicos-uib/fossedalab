@@ -353,6 +353,12 @@ claude mcp add fossedalab -- /opt/fosslab/bin/fossedalab-run fossedalab mcp -w ~
   as well. Before writing outside the workspace it must say what goes where
   and wait for a yes. It never draws schematics or layouts, and never
   installs the exercise's solution.
+- **On the screen.** With a Library Manager open on the same workspace, the
+  assistant can show things there: select a cell, open a schematic or layout,
+  or open a testbench's Simulation Environment on a setup and tab (it never
+  starts programs by itself). An open Simulation Environment loads a setup the
+  assistant changed when it gets the focus, and asks first if it has unsaved
+  edits.
 - **A learning tool.** The server asks the assistant to explain each run,
   to point to the menu that does the same and to the tutorial chapter, and to
   guide exercises with hints instead of solving them.

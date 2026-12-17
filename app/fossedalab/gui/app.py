@@ -62,7 +62,9 @@ class MainWindow:
         root.bind("<F5>", lambda e: self.refresh_all())
         # Messages arrive on the server's thread; Tk is only touched here.
         self.inbox: queue.Queue = queue.Queue()
-        self.server = ipc.Server(self.inbox.put, mode="supervisor" if supervisor else "main")
+        self.server = ipc.Server(self.inbox.put, mode="supervisor" if supervisor else "main",
+                                 info=lambda: {"workspace": str(self.ws.root), "pid": os.getpid()})
+        self.simenvs: dict[tuple[str, str], object] = {}     # open Simulation Environments
         try:
             self.server.start()
         except OSError:
@@ -426,10 +428,55 @@ class MainWindow:
             self.refresh_views()
 
     def _on_message(self, msg: dict) -> None:
-        if msg.get("cmd") == "reveal":
+        if msg.get("ws") and os.path.realpath(msg["ws"]) != os.path.realpath(self.ws.root):
+            return                      # meant for another workspace (the AI assistant's tools say so)
+        cmd = msg.get("cmd")
+        if cmd == "reveal":
             self.reveal(msg.get("lib", ""), msg.get("cell", ""))
-        elif msg.get("cmd") == "refresh":
+        elif cmd == "refresh":
             self.refresh_all()
+        elif cmd == "open_view":
+            self.open_view_msg(msg)
+        elif cmd == "open_simenv":
+            self.open_simenv_for(msg.get("lib", ""), msg.get("cell", ""), msg.get("setup", ""), msg.get("tab", ""))
+
+    def open_view_msg(self, msg: dict) -> None:
+        """Open a view on this display (asked by the AI assistant: the MCP server
+        never starts a GUI program itself)."""
+
+        lib, cell, kind = msg.get("lib", ""), msg.get("cell", ""), msg.get("view", "")
+        try:
+            views = [v for v in self.ws.views(lib, cell) if v.kind == kind or v.path.name == kind]
+        except (KeyError, OSError):
+            return
+        views.sort(key=lambda v: v.path.stem != cell)
+        if not views:
+            return
+        self.reveal(lib, cell)
+        tools.open_view(self.ws, views[0], tool=msg.get("tool") or None)
+        self._info(f"Opened {views[0].path.name} (asked by the AI assistant)")
+
+    def open_simenv_for(self, lib: str, cell: str, setup: str = "", tab: str = ""):
+        """The Simulation Environment of a testbench, on a setup and a tab: the one
+        already open if there is one."""
+
+        from .simenv_window import SimEnvWindow
+        w = self.simenvs.get((lib, cell))
+        if w is not None and w.winfo_exists():
+            w.deiconify()
+            w.lift()
+            if setup != w.setup.name:
+                w.switch_setup(setup)
+        else:
+            try:
+                w = SimEnvWindow(self.root, self.ws, lib, cell, setup)
+            except (flows.FlowError, KeyError, OSError) as e:
+                self._info(f"Simulation Environment of {lib}/{cell}: {e}")
+                return None
+            self.simenvs[(lib, cell)] = w
+        if tab:
+            w.select_tab(tab)
+        return w
 
     def reveal(self, lib: str, cell: str) -> None:
         self.refresh_libraries(select=lib, cell=cell)
@@ -789,9 +836,7 @@ class MainWindow:
             messagebox.showinfo("FOSSEDAlab", "The Simulation Environment works on a testbench: "
                                 "a cell with a schematic that simulates something.", parent=self.root)
             return
-        from .simenv_window import SimEnvWindow
-
-        SimEnvWindow(self.root, self.ws, lib.name, cell)
+        self.open_simenv_for(lib.name, cell)
 
     def run_postlayout_sim(self) -> None:
         sel = self._need_cell()

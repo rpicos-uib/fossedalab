@@ -15,6 +15,7 @@ from .. import flows, simenv, tools
 from .. import project as pj
 from ..workspace import Workspace
 from . import style
+from .fitimage import FitImage
 from .sorting import Sorter
 
 MODES = [  # how an input takes an earlier step's output
@@ -354,6 +355,10 @@ class ProjectWindow(tk.Toplevel):
         pw = ttk.PanedWindow(self, orient="vertical")
         pw.pack(fill="both", expand=True, padx=8)
         self.panes = pw
+        # drag the divider under the steps to give them (or the results) more room; it then stays
+        self._fit_key: tuple = ()
+        self._user_sash = False
+        pw.bind("<ButtonRelease-1>", lambda e: setattr(self, "_user_sash", True))
 
         # steps
         sf = ttk.Frame(pw)
@@ -417,8 +422,12 @@ class ProjectWindow(tk.Toplevel):
         rb.pack(fill="x", pady=(4, 0))
         ttk.Button(rb, text="Open results.csv", command=self.open_csv).pack(side="left")
         ttk.Button(rb, text="Terminal in run folder", command=self.open_folder).pack(side="left", padx=6)
-        self.chart = ttk.Label(rp, anchor="center")
+        self.chart = FitImage(rp)              # follows the window and the dividers
         rp.add(self.chart, weight=4)
+        # the table gets the width its columns ask for, the chart the rest (the picture
+        # no longer sets the pane's width: it fits whatever it gets)
+        self.res_panes, self._res_left = rp, left
+        self.after(150, self._place_chart_divider)
 
         f = ttk.Frame(nb, padding=6)
         nb.add(f, text="Inputs given")
@@ -584,6 +593,14 @@ class ProjectWindow(tk.Toplevel):
         """Show every step (up to 16) without scrolling; the results get the rest."""
 
         n = len(self.project.steps) if self.project else 0
+        key = (self.project.name if self.project else "", n)
+        if key == self._fit_key:
+            return                          # a refresh: leave the divider where it is
+        if key[0] != (self._fit_key[0] if self._fit_key else None):
+            self._user_sash = False         # another project: fit it
+        self._fit_key = key
+        if self._user_sash:
+            return                          # the person placed the divider: keep it
         self.steps.configure(height=max(4, min(n, 16)))
         # the sash can only be placed once the window has its size
         self.after(100, lambda: self.winfo_exists() and self.panes.sashpos(0, self.steps_frame.winfo_reqheight()))
@@ -756,6 +773,15 @@ class ProjectWindow(tk.Toplevel):
             t.selection_set(kids[0])
         self._fill_inputs(self._sel_step())
 
+    def _place_chart_divider(self) -> None:
+        if not self.winfo_exists():
+            return
+        total = self.res_panes.winfo_width()
+        if total < 100:
+            self.after(150, self._place_chart_divider)        # not shown yet
+            return
+        self.res_panes.sashpos(0, min(self._res_left.winfo_reqwidth() + 8, int(total * 0.6)))
+
     def _show_chart(self) -> None:
         sel = self.res.selection()
         if not sel or "/" not in sel[0]:
@@ -769,12 +795,7 @@ class ProjectWindow(tk.Toplevel):
         png = d / f"{prefix}_{out}.png" if prefix else None
         if png is None or not png.is_file():
             png = d / "waves.png"
-        if png.is_file():
-            img = tk.PhotoImage(file=str(png))
-            self.images = [img]
-            self.chart.configure(image=img)
-        else:
-            self.chart.configure(image="")
+        self.chart.show(png if png.is_file() else None)
 
     def _fill_inputs(self, s: pj.Step | None) -> None:
         t = self.inp

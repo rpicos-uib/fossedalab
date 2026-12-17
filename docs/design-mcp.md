@@ -2,7 +2,8 @@
 
 Status: **draft**. The user answered the open questions on 2026-12-17: it is for anybody, it is read+run by default,
 it keeps a record of the assistant's work that the supervisor can check (and it tells the students so), and it gets a tutorial page.
-Steps 1-5 and 4b are committed (d61ccca, 941f2b2, 9a9622a, b99648f, c89c629); see HANDOFF.md.
+Steps 1-5 and 4b are committed and installed on ammon (d61ccca ... d077635); step 6 is implemented (not
+committed); see HANDOFF.md.
 
 ## Goal
 An AI assistant (Claude Code, Claude Desktop or any MCP client) can work in a FOSSEDAlab workspace the way
@@ -220,6 +221,15 @@ themselves, in xschem and the Simulation Environment, and the assistant runs, re
    A change stays flagged with its date (later use does not clear it). `tests/test_assistant_gui.py` (30 checks):
    a record cut short, one edited in place, one deleted.
 6. GUI tools, the `open_view` IPC message, and the reload in the Simulation Environment.
+   Implemented: `mcp/tools_gui.py` with `reveal_cell`, `open_view`, `open_simenv` (added: the Simulation
+   Environment on a setup and a tab; an open one comes to the front) and `refresh_manager`, offered by default
+   (they change no file). `ipc.ask` reads the manager's answer (the workspace it shows); the tools act only
+   through a manager showing their workspace and say what it shows otherwise; a message with `ws` is ignored by a
+   manager on another workspace (messages without it, from xschem's and KLayout's menus, work as before).
+   `FOSSEDALAB_IPC_DIR` moves the sockets (tests). The Simulation Environment remembers the setup file it loaded
+   or saved: on focus, and before every save (a run saves first), a newer file is loaded again, after asking
+   if the window has unsaved edits ("No" keeps them, asked once per outside change). `tests/test_gui_tools.py`
+   (22 checks, a real manager in Xvfb, programs recorded instead of started).
 7. Docs: a README section ("Use FOSSEDAlab from an AI assistant") and the tutorial page
    `content/15-assistant.html`. The page covers setting it up (`claude mcp add ...`), what the assistant can do
    by default and with `--allow-edit`, the record and who sees it, and an example: ask the assistant to run the
