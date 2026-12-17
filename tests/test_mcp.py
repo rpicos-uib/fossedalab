@@ -25,6 +25,7 @@ for v in ("FOSSEDALAB_WORKSPACE", "FOSSEDALAB_WORKSPACE_SET", "FOSSEDALAB_FROM_T
 
 sys.path.insert(0, str(APP))
 from fossedalab import course  # noqa: E402
+from fossedalab.mcp.undo import fingerprint  # noqa: E402
 
 fails = []
 
@@ -124,7 +125,9 @@ check("tools/list: the read and run tools and add_note",
        "simulate", "evaluate_output", "list_results", "get_result", "run_corners", "run_montecarlo",
        "run_sweep", "run_project", "run_drc", "run_lvs", "run_pex", "job_status", "job_log", "job_cancel"} <= names,
       names)
-check("tools/list: no change tool without --allow-edit", not any(n.startswith(("set_", "new_", "delete")) for n in names))
+check("tools/list: no change tool without --allow-edit",
+      not names & {"update_setup", "new_cell", "new_library", "new_view", "update_symbol", "new_testbench",
+                   "install_example", "undo_last", "delete_cell", "rename_cell"}, names)
 check("unknown method: -32601", rep[4].get("error", {}).get("code") == -32601)
 
 t5 = texts(rep[5])
@@ -283,6 +286,98 @@ for pid in os.listdir("/proc"):
 check("no simulator left running in the workspace", not left, left)
 check("job folders with their logs", any((W / ".fossedalab" / "jobs").glob("corners-*/job.log")))
 
+# --- step 4: changes with --allow-edit, and undo -----------------------------------------
+LIBD = W / "libs" / "opamp_tut"
+SETUPF = LIBD / "tb_opamp_ac" / "tb_opamp_ac.simenv.json"
+lib_before, setup_before, libfile_before = fingerprint(LIBD), SETUPF.read_bytes(), (W / "fossedalab.lib").read_text()
+EDIT = ("--allow-edit",)
+rep4, _, _ = session(W, [
+    init(),
+    {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+    call(3, "update_setup", variables={"x_mcp": "1"}, outputs=[{"name": "ugf", "min": 16}], **TB),
+    call(4, "simulate", with_charts=False, **TB),
+    call(5, "update_setup", outputs=[{"name": "ugf", "min": 17}], **TB),
+    call(6, "simulate", with_charts=False, **TB),
+    call(7, "update_setup", corners=[{"name": "tt_27C", "mos": "nosuch"}], **TB),
+    call(8, "update_setup", lib="sg13g2_stdcell", cell="sg13g2_inv_1", variables={"a": "1"}),
+    call(9, "undo_last"),
+    call(10, "undo_last"),
+    call(11, "new_cell", lib="opamp_tut", cell="inv_mcp", views=["schematic", "notes"]),
+    call(12, "update_symbol", lib="opamp_tut", cell="inv_mcp"),
+    call(13, "new_testbench", lib="opamp_tut", cell="opamp", name="tb_mcp"),
+    call(14, "new_library", name="mylib"),
+    call(15, "workspace_info"),
+    call(16, "undo_last"), call(17, "undo_last"), call(18, "undo_last"),
+    call(19, "undo_last"),
+], flags=EDIT)
+names4 = {x["name"] for x in rep4[2]["result"]["tools"]}
+check("--allow-edit: the change tools and undo", {"update_setup", "new_cell", "new_library", "new_view", "update_symbol",
+                                                  "new_testbench", "install_example", "undo_last"} <= names4, names4)
+check("--allow-edit alone: no delete or rename", not names4 & {"delete_cell", "rename_cell"})
+check("--allow-edit: the rule says so", "You may change setups" in rep4[1]["result"]["instructions"])
+check("update_setup: saved", not rep4[3]["result"]["isError"] and any("simenv.json" in f for f in payload(rep4[3])["changed"]),
+      texts(rep4[3]))
+r4 = payload(rep4[4])["rows"][0]
+check("the new spec is used: ugf >= 16 passes", r4.get("meets_specs") is True, r4)
+r6 = payload(rep4[6])["rows"][0]
+check("the new spec is used: ugf >= 17 fails", r6.get("meets_specs") is False and "ugf" in r6.get("fails", []), r6)
+check("update_setup: a model section the PDK lacks, in words", rep4[7]["result"]["isError"]
+      and "not a model section" in texts(rep4[7])[-1])
+check("update_setup: a PDK library cannot change", rep4[8]["result"]["isError"]
+      and "own libraries" in texts(rep4[8])[-1])
+check("undo_last twice: the setup file as it was, byte for byte",
+      not rep4[9]["result"]["isError"] and not rep4[10]["result"]["isError"])
+check("new_cell with views", not rep4[11]["result"]["isError"]
+      and {"libs/opamp_tut/inv_mcp"} <= set(payload(rep4[11])["changed"]), texts(rep4[11]))
+check("update_symbol: no pins, refused in words", rep4[12]["result"]["isError"] and "pins" in texts(rep4[12])[-1])
+check("new_testbench", not rep4[13]["result"]["isError"], texts(rep4[13]))
+check("new_library", not rep4[14]["result"]["isError"]
+      and any(l["name"] == "mylib" for l in payload(rep4[15])["libraries"]))
+check("workspace_info: can edit", payload(rep4[15])["server"]["can_edit"] is True)
+check("undo: the library, the testbench and the cell undone", all(not rep4[i]["result"]["isError"] for i in (16, 17, 18)),
+      [texts(rep4[i])[-1][:120] for i in (16, 17, 18)])
+check("a refused change left nothing to undo (update_symbol)", rep4[19]["result"]["isError"]
+      and "nothing to undo" in texts(rep4[19])[-1], texts(rep4[19]))
+check("after undo: the setup file byte for byte", SETUPF.read_bytes() == setup_before)
+check("after undo: the library folder as it was", fingerprint(LIBD) == lib_before)
+check("after undo: fossedalab.lib as it was, no libs/mylib",
+      (W / "fossedalab.lib").read_text() == libfile_before and not (W / "libs" / "mylib").exists())
+rep4b, _, _ = session(W, [init(), call(2, "undo_last")], flags=EDIT)
+check("undo with nothing left, in words", rep4b[2]["result"]["isError"] and "nothing to undo" in texts(rep4b[2])[-1])
+
+# destructive: rename the op-amp (its testbenches follow), delete a cell, undo both
+DEST = ("--allow-edit", "--allow-destructive")
+rep5, _, _ = session(W, [
+    init(), {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+    call(3, "rename_cell", lib="opamp_tut", cell="opamp", new_name="opamp_r"),
+    call(4, "get_hierarchy", **TB),
+    call(5, "delete_cell", lib="opamp_tut", cell="tb_opamp_tran"),
+    call(6, "list_cells", lib="opamp_tut"),
+    call(7, "undo_last"), call(8, "undo_last"),
+], flags=DEST)
+names5 = {x["name"] for x in rep5[2]["result"]["tools"]}
+check("--allow-destructive: delete and rename", {"delete_cell", "rename_cell"} <= names5)
+d5 = [x for x in rep5[2]["result"]["tools"] if x["name"] == "delete_cell"][0]
+check("delete_cell is marked destructive", d5["annotations"]["destructiveHint"] is True)
+check("rename_cell: the testbench uses the new name", not rep5[3]["result"]["isError"]
+      and "opamp_r" in payload(rep5[4])["tree"], texts(rep5[3]))
+cells5 = {c["cell"] for c in payload(rep5[6])["cells"]}
+check("delete_cell: gone", "tb_opamp_tran" not in cells5 and "opamp_r" in cells5, cells5)
+check("undo rename and delete: the library as it was", not rep5[7]["result"]["isError"]
+      and not rep5[8]["result"]["isError"] and fingerprint(LIBD) == lib_before)
+rep6, _, _ = session(W, [init(), {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}], flags=("--allow-destructive",))
+check("--allow-destructive needs --allow-edit", not {x["name"] for x in rep6[2]["result"]["tools"]} & {"delete_cell", "update_setup"})
+
+# someone changes the file after the assistant: undo refuses and changes nothing
+rep7, _, _ = session(W, [init(), call(2, "update_setup", variables={"x_mcp": "2"}, **TB)], flags=EDIT)
+SETUPF.write_text(SETUPF.read_text().replace('"x_mcp": "2"', '"x_mcp": "3"'))
+by_hand = SETUPF.read_bytes()
+rep7b, _, _ = session(W, [init(), call(2, "undo_last")], flags=EDIT)
+check("undo after a change by hand: refused in words", rep7b[2]["result"]["isError"]
+      and "changed since" in texts(rep7b[2])[-1], texts(rep7b[2]))
+check("undo after a change by hand: the file kept", SETUPF.read_bytes() == by_hand)
+SETUPF.write_bytes(setup_before)                        # back as it was, for what follows
+
 # --- the record ------------------------------------------------------------------------
 log = W / ".fossedalab" / "assistant" / "log.jsonl"
 ev_all = [json.loads(l) for l in log.read_text().splitlines()]
@@ -291,6 +386,9 @@ res2 = [e for e in ev_all if e["event"] == "result"]
 check("record: job results with their job id", any(e["tool"] == "run_corners" and e.get("job", "").startswith("corners")
                                                    and e.get("failing_runs") is not None for e in res2)
       and any(e["tool"] == "run_drc" and e.get("status") == "pass" for e in res2))
+check("record: changes with their undo number", any(e["event"] == "change" and e["tool"] == "update_setup"
+                                                    and e.get("undo") for e in ev_all)
+      and any(e["event"] == "undo" for e in ev_all))
 check("record: the run's numbers", any(e["tool"] == "simulate" and abs(e.get("values", {}).get("ugf", 0) - 16.17) < 0.02
                                        for e in res2), res2[:1])
 check("record: a session line with the client", ev[0]["event"] == "session" and ev[0]["client"]["name"] == "test-client")

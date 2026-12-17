@@ -27,8 +27,17 @@ The person is usually a student. Help them learn, not only get results:
 6. If the person only wants something done, do it, and still add the short why (one or two sentences).
 7. In your first reply, tell the person that FOSSEDAlab keeps a record of what you do with these tools (not of the
    conversation){teacher}. Then, for each request you work on, call add_note with one sentence saying what the person asked.
-8. By default you can read and run, not change the design: the person makes the changes in xschem and the
+{edit}"""
+
+READ_RUN = """\
+8. You can read and run, not change the design: the person makes the changes in xschem and the
    Simulation Environment. That is part of learning: tell them what to change and where.
+"""
+
+EDIT = """\
+8. You may change setups and make cells (undo_last takes back your last change). Say what you changed and where the
+   person would do it themselves. In an exercise, let the student make the design changes; you check and explain.
+   You cannot draw schematics or layouts: the person does that in xschem and KLayout.
 """
 
 # tool -> (tutorial chapter slug, where it is in the GUI)
@@ -56,6 +65,15 @@ LEARN: dict[str, tuple[str, str]] = {
     "run_lvs": ("verification", "Cell > Run > LVS; the report: Cell > Results > LVS report in KLayout"),
     "run_pex": ("postlayout", "Cell > Run > PEX (parasitic extraction); then Cell > Run > Simulate with "
                               "extracted views..."),
+    "update_setup": ("corners", "Simulation Environment: tabs Design variables, Outputs, Corners, Parametric sweep, "
+                                "Monte Carlo, Analyses; then Save setup"),
+    "new_library": ("pdks", "File > New library..."),
+    "new_cell": ("schematic", "File > New cell... (Ctrl+N)"),
+    "new_view": ("schematic", "Cell > New view"),
+    "update_symbol": ("schematic", "Cell > Create/update symbol from schematic pins"),
+    "new_testbench": ("simulation", "Cell > New testbench for this cell..."),
+    "delete_cell": ("getting-started", "Cell > Delete cell"),
+    "rename_cell": ("getting-started", "Cell > Rename cell..."),
     "add_note": ("", ""),
 }
 
@@ -75,8 +93,9 @@ TITLES = {
 }
 
 
-def instructions(student: bool) -> str:
-    return RULE.format(teacher=", and that their teacher can read that record" if student else "")
+def instructions(student: bool, can_edit: bool = False) -> str:
+    return RULE.format(teacher=", and that their teacher can read that record" if student else "",
+                       edit=EDIT if can_edit else READ_RUN)
 
 
 def chapter_url(slug: str, pdk: str = "") -> str:

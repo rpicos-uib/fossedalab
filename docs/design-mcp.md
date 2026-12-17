@@ -2,7 +2,7 @@
 
 Status: **draft**. The user answered the open questions on 2026-12-17: it is for anybody, it is read+run by default,
 it keeps a record of the assistant's work that the supervisor can check (and it tells the students so), and it gets a tutorial page.
-Steps 1-2 are committed (d61ccca, 941f2b2); step 3 is implemented (not committed); see HANDOFF.md.
+Steps 1-3 are committed (d61ccca, 941f2b2, 9a9622a); step 4 is implemented (not committed); see HANDOFF.md.
 
 ## Goal
 An AI assistant (Claude Code, Claude Desktop or any MCP client) can work in a FOSSEDAlab workspace the way
@@ -77,7 +77,7 @@ minutes. A second request gets "busy, job X running" back. It does not queue.
 **Change (only with `--allow-edit`; reversible)**
 | Tool | Wraps |
 |---|---|
-| `set_variables`, `set_analyses`, `set_outputs`, `set_corners`, `set_views` | `simenv.Setup` save, `analyses.apply` |
+| `update_setup` (variables, outputs, corners, montecarlo, sweep, analyses, wave in one tool; implemented so) | `simenv.Setup` save |
 | `new_library`, `new_cell`, `new_testbench`, `update_symbol` | the CLI's `new-lib`, `new-cell`, `testbench`, `symbol` |
 | `install_example` | `examples` (the op-amp Kit for the workspace's PDK) |
 
@@ -86,7 +86,10 @@ one back. The testbench's `.control` block keeps the existing rule: only the cha
 measurements stay.
 
 **Destructive (only with `--allow-destructive`, which needs `--allow-edit` as well)**
-`delete_cell`, `rename_cell`, `import_library` (it can overwrite) and `replace_devices`.
+`delete_cell`, `rename_cell` (implemented in step 4, both undoable). `import_library` and `replace_devices`: not yet.
+
+`install_example` never installs the exercise's solution (the teaching rule). Setting the views per cell
+(`set_views`) is not in `update_setup` yet.
 
 **Record**
 `add_note(text)`: the assistant writes into the record, in a sentence, what the person asked for. It has no other effect

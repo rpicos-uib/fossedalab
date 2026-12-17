@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 
 from .. import __version__
 from ..workspace import Workspace
-from . import record, teaching, tools_jobs, tools_read, tools_run
+from . import record, teaching, tools_edit, tools_jobs, tools_read, tools_run
 from .jobs import Jobs
 from .protocol import Server, Tool, ToolError, text
 
@@ -62,7 +62,7 @@ def build(ws: Workspace, allow_edit: bool = False, allow_destructive: bool = Fal
                 pass
         if ctx.blocked:
             return ctx.blocked
-        return teaching.instructions(ctx.student)
+        return teaching.instructions(ctx.student, ctx.flags["allow_edit"])
 
     def call_hook(tool: Tool, args: dict, content: list, is_error: bool) -> list:
         if ctx.record:
@@ -97,6 +97,8 @@ def build(ws: Workspace, allow_edit: bool = False, allow_destructive: bool = Fal
     tools_run.register(server, ctx)
     ctx.jobs = ctx.jobs or Jobs(ws.setup_dir / "jobs")
     tools_jobs.register(server, ctx)
+    if ctx.flags["allow_edit"]:
+        tools_edit.register(server, ctx, destructive=ctx.flags["allow_destructive"])
     server.add(Tool("add_note",
                     "Write one sentence into FOSSEDAlab's record of this session: what the person asked you to do. "
                     "Call it for each new request. The record is part of the workspace (students: their teacher "

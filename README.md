@@ -341,8 +341,13 @@ claude mcp add fossedalab -- /opt/fosslab/bin/fossedalab-run fossedalab mcp -w ~
   corners, Monte Carlo, sweeps, projects, DRC, LVS and PEX, and reads the
   results with their charts. Long runs are background jobs, one at a time,
   that it can follow and cancel. It changes nothing
-  unless the server is started with `--allow-edit` (`--allow-destructive`
-  also allows deleting, renaming and importing).
+  unless the server is started with `--allow-edit`: then it can change a
+  testbench's setup (variables, outputs and specs, corners, Monte Carlo,
+  sweeps, analyses) and make libraries, cells, views, symbols and
+  testbenches, and `undo_last` takes back its last change (it refuses if the
+  files were changed since). `--allow-destructive` also allows deleting and
+  renaming cells. It never draws schematics or layouts, and never installs
+  the exercise's solution.
 - **A learning tool.** The server asks the assistant to explain each run,
   to point to the menu that does the same and to the tutorial chapter, and to
   guide exercises with hints instead of solving them.
