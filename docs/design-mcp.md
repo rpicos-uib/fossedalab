@@ -21,7 +21,7 @@ first, with a test, and the CLI gets it too.
   code goes in the new package `app/fossedalab/mcp/`.
 - **Transport:** stdio, launched through the container like every other command:
   ```bash
-  claude mcp add fossedalab -- /opt/fosslab/bin/fossedalab-run mcp -w ~/fossedalab
+  claude mcp add fossedalab -- /opt/fosslab/bin/fossedalab-run fossedalab mcp -w ~/fossedalab
   ```
   Checked: `fossedalab-run` keeps stdin open (`podman run -i`, and `-t` only on a terminal; apptainer `exec`).
   There is one server per user and session, with the user's uid, so on ammon a student reaches only their own

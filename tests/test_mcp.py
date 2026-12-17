@@ -591,5 +591,10 @@ check("course changes: in words", "AI assistant: on -> off" in course.changes(
 rep, _, _ = session(T / "nothing", [init(), call(2, "workspace_info")])
 check("no workspace: says so, creates nothing", rep[2]["result"]["isError"] and not (T / "nothing").exists())
 
+# -w after the subcommand, as in the README's "claude mcp add ... fossedalab mcp -w ~/fossedalab"
+r = subprocess.run([sys.executable, "-m", "fossedalab", "mcp", "-w", str(W)], env=env, capture_output=True, text=True,
+                   input=json.dumps(init()) + "\n", timeout=120)
+check("mcp -w WORKSPACE (after the subcommand) works", r.returncode == 0 and '"serverInfo"' in r.stdout, r.stderr[-300:])
+
 print(f"\n{'ALL PASS' if not fails else f'{len(fails)} FAILED: ' + ', '.join(fails)}")
 sys.exit(1 if fails else 0)

@@ -804,6 +804,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("mcp", help="serve this workspace to an AI assistant (MCP over stdio): "
                        "read and run by default; every call is recorded in .fossedalab/assistant/")
+    # -w also after "mcp" (claude mcp add ... fossedalab mcp -w ~/fossedalab); SUPPRESS keeps the global one
+    s.add_argument("-w", "--workspace", default=argparse.SUPPRESS, help="workspace folder (default ~/fossedalab)")
     s.add_argument("--allow-edit", action="store_true",
                    help="also let the assistant change setups and make new cells (off by default)")
     s.add_argument("--allow-destructive", action="store_true",
