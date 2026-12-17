@@ -152,3 +152,26 @@ def to_text(root: Node) -> str:
 
     walk(root, "")
     return "\n".join(lines)
+
+
+def symbol_users(ws: Workspace, lib: str, cell: str) -> list[str]:
+    """The cells ("lib/cell") whose schematics place the symbol of lib/cell."""
+
+    import re
+    pat = re.compile(r"^C \{([^}]*)\}", re.M)
+    out = set()
+    for library in ws.libraries(include_pdk=False):
+        for sch in library.path.glob("*/*.sch"):
+            if library.name == lib and sch.parent.name == cell:
+                continue                                   # its own schematic
+            try:
+                refs = pat.findall(sch.read_text(errors="replace"))
+            except OSError:
+                continue
+            for ref in refs:
+                ref = ref.strip()
+                if ref in (f"{lib}/{cell}.sym", f"{lib}/{cell}/{cell}.sym") or (
+                        library.name == lib and ref in (f"{cell}.sym", f"{cell}/{cell}.sym")):
+                    out.add(f"{library.name}/{sch.parent.name}")
+                    break
+    return sorted(out)

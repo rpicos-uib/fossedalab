@@ -236,6 +236,7 @@ class MainWindow:
         self.view_tree.pack(fill="both", expand=True)
         self.view_tree.bind("<Double-1>", lambda e: self.open_selected_view())
         self.view_tree.bind("<Button-3>", self._view_popup)
+        self.view_tree.bind("<Delete>", lambda e: self.delete_view())
         panes.add(vf, weight=2)
 
         # Action buttons for the selected cell
@@ -778,14 +779,49 @@ class MainWindow:
         self._info(f"{lib.name}/{cell}: copied {v.path.name} to {dst.name}")
 
     def delete_view(self) -> None:
-        v = self.current_view()
-        lib = self.current_lib()
-        if v is None or lib is None or v.cell_in_file or not self._writable(lib):
+        """Delete the selected view, after a confirmation that says what depends
+        on it; the file goes to the workspace's trash, where it can be got back."""
+
+        lib, cell, v = self.current_lib(), self.current_cell(), self.current_view()
+        if lib is None or cell is None or v is None:
+            messagebox.showinfo("Delete view", "Select the view to delete in the list of views first.",
+                                parent=self.root)
             return
-        if messagebox.askyesno("Delete view", f"Delete {v.path.name}?", icon="warning",
-                               parent=self.root):
-            v.path.unlink(missing_ok=True)
-            self.refresh_cells()
+        if v.derived or v.cell_in_file:
+            messagebox.showinfo("Delete view", f"{v.label} ({v.path.name}) is made by a flow or shared with "
+                                "other cells: it cannot be deleted here.", parent=self.root)
+            return
+        if not self._writable(lib):
+            return
+        why = {
+            "schematic": "This cell can then no longer be netlisted, simulated or checked by LVS."
+                         + (" Its symbol stays." if self.ws.view_path(lib, cell, "symbol").exists() else ""),
+            "layout": "DRC, LVS and PEX of this cell need it.",
+            "magic": "The Magic flows of this cell need it.",
+            "veriloga": "Simulation setups that use this Verilog-A model as the cell's view will fail.",
+            "spice": "Simulation setups that use this netlist as the cell's view will fail.",
+        }.get(v.kind, "")
+        if v.kind == "symbol":
+            from ..hierarchy import symbol_users
+            users = symbol_users(self.ws, lib.name, cell)
+            why = (f"It is placed in {len(users)} schematic(s): {', '.join(users[:6])}"
+                   + (f" (+{len(users) - 6} more)" if len(users) > 6 else "")
+                   + ". They will show it as missing and fail to netlist." if users
+                   else "No schematic of your libraries places it.")
+        msg = (f"Delete the {v.label.lower()} view of {lib.name}/{cell}?\n\nFile: {v.path.name}\n"
+               + (f"\n{why}\n" if why else "")
+               + "\nThe file is moved to the workspace's trash (.fossedalab/trash), from where it can be "
+               "copied back.")
+        if not messagebox.askyesno("Delete view", msg, icon="warning", default="no", parent=self.root):
+            return
+        try:
+            dst = self.ws.delete_view(lib.name, cell, v.path)
+        except (OSError, ValueError, PermissionError) as e:
+            messagebox.showerror("Delete view", str(e), parent=self.root)
+            return
+        self.refresh_cells()
+        note = f"{lib.name}/{cell}: {v.path.name} moved to the trash (.fossedalab/trash/{dst.parents[2].name})"
+        self.root.after(400, lambda: self._info(note))      # after the refresh's own status text
 
     # --- flows ------------------------------------------------------------------------------
 
@@ -942,6 +978,7 @@ class MainWindow:
         if self.supervisor and self.ws is not self.home_ws:
             m.add_command(label="Copy to my workspace...", command=lambda: self.copy_cell(True))
         m.add_command(label="Rename cell...", command=self.rename_cell, state=st)
+        m.add_command(label="Delete selected view...", command=self.delete_view, state=st)
         m.add_command(label="Delete cell", command=self.delete_cell, state=st)
 
     @staticmethod
@@ -1012,7 +1049,7 @@ class MainWindow:
             if v.kind in ("schematic", "veriloga", "verilog", "spice", "notes"):
                 m.add_command(label="Copy view...", command=lambda: self.copy_view(v),
                               state="disabled" if (lib is None or lib.readonly or self.ws.readonly) else "normal")
-            m.add_command(label="Delete view", command=self.delete_view,
+            m.add_command(label="Delete view...", command=self.delete_view,
                           state="disabled" if (lib is None or lib.readonly or self.ws.readonly) else "normal")
         m.tk_popup(event.x_root, event.y_root)
 

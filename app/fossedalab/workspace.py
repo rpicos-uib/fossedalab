@@ -427,6 +427,22 @@ class Workspace:
             if sub.is_dir():
                 shutil.rmtree(sub, ignore_errors=True)
 
+    def delete_view(self, lib: str, cell: str, path: Path) -> Path:
+        """Move one view's file of a cell into the workspace's trash
+        (.fossedalab/trash/<time>/<lib>/<cell>/), where it can be got back."""
+
+        library = self.library(lib)
+        if library.readonly or self.readonly:
+            raise PermissionError(f"library '{lib}' is read only")
+        path = Path(path)
+        cell_dir = (library.path / cell).resolve()
+        if path.resolve().parent != cell_dir or not path.is_file():
+            raise ValueError(f"{path.name} is not a view of {lib}/{cell}")
+        dst = self.root / ".fossedalab" / "trash" / time.strftime("%Y%m%d-%H%M%S") / lib / cell / path.name
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(path), str(dst))
+        return dst
+
     def copy_cell(self, src_ws: "Workspace", src_lib: str, cell: str,
                   dst_lib: str, new_cell: str | None = None) -> Path:
         """Copy a cell (from any workspace, PDK libraries included) into this one."""
