@@ -2,8 +2,7 @@
 
 Status: **draft**. The user answered the open questions on 2026-12-17: it is for anybody, it is read+run by default,
 it keeps a record of the assistant's work that the supervisor can check (and it tells the students so), and it gets a tutorial page.
-Steps 1-4 are committed (d61ccca, 941f2b2, 9a9622a, b99648f); step 5 and the transfer and PDK tools (4b) are
-implemented (not committed); see HANDOFF.md.
+Steps 1-5 and 4b are committed (d61ccca, 941f2b2, 9a9622a, b99648f, c89c629); see HANDOFF.md.
 
 ## Goal
 An AI assistant (Claude Code, Claude Desktop or any MCP client) can work in a FOSSEDAlab workspace the way
@@ -108,7 +107,8 @@ what will be written where and wait for a yes before anything that writes outsid
 **Destructive (only with `--allow-destructive`, which needs `--allow-edit` as well)**
 `delete_cell`, `rename_cell` (implemented in step 4, both undoable), `move_library` (4b). `replace_devices`: not yet.
 
-`install_example` never installs the exercise's solution (the teaching rule). Setting the views per cell
+`install_example` never installs the exercise's solution (the teaching rule). With `supervisor` (refused for
+students) it installs `fossedalab example opamp-supervisor`: the tutorial's walkthroughs done (chapters 8b, 10, 13). Setting the views per cell
 (`set_views`) is not in `update_setup` yet.
 
 **Record**

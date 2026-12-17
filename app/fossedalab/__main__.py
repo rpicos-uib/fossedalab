@@ -490,7 +490,8 @@ def cmd_example(ws: Workspace, args) -> int:
     from .examples import opamp
 
     args.lib = args.lib or "opamp_tut"
-    for line in opamp.build(ws, args.lib, with_layout=not args.no_layout):
+    build = opamp.build_supervisor if args.name == "opamp-supervisor" else opamp.build
+    for line in build(ws, args.lib, with_layout=not args.no_layout):
         print(" ", line)
     if args.solution:
         print("  exercise solution:", opamp.write_solution(ws, args.lib))
@@ -765,8 +766,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_project)
 
     s = sub.add_parser("example", help="install a tutorial's reference library (the op-amp, "
-                                       "or the memristor crossbars in openMemristorPDK)")
-    s.add_argument("name", choices=["opamp", "crossbar"])
+                                       "or the memristor crossbars in openMemristorPDK); "
+                                       "opamp-supervisor: the op-amp as the tutorial's own workspace has it, "
+                                       "with the walkthroughs done (chapters 8b, 10, 13), for teachers")
+    s.add_argument("name", choices=["opamp", "opamp-supervisor", "crossbar"])
     s.add_argument("--lib", default="", help="the library (default opamp_tut / xbar_tut)")
     s.add_argument("--no-layout", action="store_true")
     s.add_argument("--solution", action="store_true", help="also the exercise solution (teachers)")

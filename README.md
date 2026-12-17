@@ -382,6 +382,15 @@ view of the op-amp with the setup `model` of `tb_opamp_ac` that simulates it
 instead of the transistors (`--solution` adds the exercise's two-pole view
 `opamp_2pole.va` and its setup `model_2pole`).
 
+`fossedalab example opamp-supervisor`, for teachers, writes the same library as
+the tutorial's own workspace has it, with the walkthroughs the students do by
+hand already done: the setups `forms` (the AC with 20 points, a noise analysis
+and the output `vn1k`) and `sweep` (ibias from 4u to 12u at -40, 27 and 125 C) of
+`tb_opamp_ac` (chapter 8b), the Monte Carlo statistics in the setup `model`
+(chapter 10), and the project `my_datasheet` with `tb_offset`, `tb_ol` and
+`tb_cmrr` (chapter 13; in the library, not in `work`). It runs nothing; run
+them and they give the tutorial's numbers (`tests/test_example_supervisor.py`).
+
 ### Retaking the tutorial's screenshots
 
 On the machine where FOSSEDAlab is installed (e.g. the course server), as a

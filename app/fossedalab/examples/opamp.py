@@ -81,6 +81,10 @@ class Kit:
     # Monte Carlo (chapter 10): fp2 = UGF/tan(90-PM), GBW = UGF*sqrt(1+(UGF/fp2)^2).
     # Empty: no solution for this PDK.
     solution: dict = field(default_factory=dict)
+    # Chapter 10: the transistor-level Monte Carlo's statistics as the Verilog-A model's
+    # design variables (the tutorial's tables, from its last run). Only the example
+    # opamp-supervisor fills them in; empty: they stay 0 (no Monte Carlo spread).
+    va_stats: dict = field(default_factory=dict)
 
 
 IHP = Kit("ihp-sg13g2", "IHP SG13G2", "sg13g2_pr/sg13_lv_nmos.sym", "sg13g2_pr/sg13_lv_pmos.sym",
@@ -91,7 +95,9 @@ IHP = Kit("ihp-sg13g2", "IHP SG13G2", "sg13g2_pr/sg13_lv_nmos.sym", "sg13g2_pr/s
           va={"A0dB_mean": "57.6", "GBW_mean": "16.2e6", "VOS_mean": "1.98e-3", "SR": "10.6e6", "IDD": "65.7e-6"},
           # UGF 16.17 MHz, PM 60.38 deg
           solution={"A0dB_mean": "57.61", "A0dB_sd": "0.031", "GBW_mean": "18.60e6", "GBW_sd": "0.262e6",
-                    "VOS_mean": "1.98e-3", "VOS_sd": "2.14e-3", "FP2_mean": "28.44e6", "FP2_sd": "0"})
+                    "VOS_mean": "1.98e-3", "VOS_sd": "2.14e-3", "FP2_mean": "28.44e6", "FP2_sd": "0"},
+          va_stats={"A0dB_mean": "57.61", "A0dB_sd": "0.031", "GBW_mean": "1.617e7", "GBW_sd": "2.28e5",
+                    "VOS_mean": "1.98e-3", "VOS_sd": "2.14e-3"})
 
 # sky130: the same transistors, a smaller Miller capacitor (20 um instead of 24),
 # at 1.8 V: 82.4 dB, 16.2 MHz, 58.9 deg, 126 uW (tt, 27 C; sized with the same topology),
@@ -108,7 +114,9 @@ SKY130 = Kit("sky130A", "SkyWater SKY130", "sky130_fd_pr/nfet_01v8.sym", "sky130
              per_finger=True,
              # UGF 16.24 +- 0.277 MHz, PM 58.87 deg
              solution={"A0dB_mean": "82.35", "A0dB_sd": "0.041", "GBW_mean": "18.97e6", "GBW_sd": "0.323e6",
-                       "VOS_mean": "-0.576e-3", "VOS_sd": "2.83e-3", "FP2_mean": "26.89e6", "FP2_sd": "0"})
+                       "VOS_mean": "-0.576e-3", "VOS_sd": "2.83e-3", "FP2_mean": "26.89e6", "FP2_sd": "0"},
+             va_stats={"A0dB_mean": "82.35", "A0dB_sd": "0.0413", "GBW_mean": "1.624e7", "GBW_sd": "2.77e5",
+                       "VOS_mean": "-0.576e-3", "VOS_sd": "2.83e-3"})
 
 # SG13CMOS5L: SG13G2's transistors and models (the same files), but no MIM: the Miller
 # capacitor is a metal fringe capacitor (M1-M4, 2.32 fF/um2; an approximate model, no corners),
@@ -122,7 +130,9 @@ SG13CMOS5L = Kit("ihp-sg13cmos5l", "IHP SG13CMOS5L", "sg13cmos5l_pr/sg13_lv_nmos
                  va={"A0dB_mean": "57.6", "GBW_mean": "16.1e6", "VOS_mean": "1.73e-3", "SR": "10.5e6", "IDD": "65.7e-6"},
                  # UGF 16.09 +- 0.227 MHz, PM 60.51 deg
                  solution={"A0dB_mean": "57.61", "A0dB_sd": "0.031", "GBW_mean": "18.48e6", "GBW_sd": "0.261e6",
-                           "VOS_mean": "1.72e-3", "VOS_sd": "2.14e-3", "FP2_mean": "28.45e6", "FP2_sd": "0"})
+                           "VOS_mean": "1.72e-3", "VOS_sd": "2.14e-3", "FP2_mean": "28.45e6", "FP2_sd": "0"},
+                 va_stats={"A0dB_mean": "57.61", "A0dB_sd": "0.031", "GBW_mean": "1.609e7", "GBW_sd": "2.27e5",
+                           "VOS_mean": "1.72e-3", "VOS_sd": "2.14e-3"})
 
 # GF180MCU: the 3.3 V transistors (nfet_03v3 / pfet_03v3) with the same sizes and a 2 fF/um2 MIM,
 # 19 um on a side, at 3.3 V: 97.9 dB, 15.2 MHz, 56.3 deg, 233 uW (tt, 27 C). Its slower transistors
@@ -658,6 +668,60 @@ def build(ws: Workspace, lib: str = "opamp_tut", with_layout: bool = True) -> li
         gds = library.path / "opamp" / "opamp.gds"
         gen.build(gds)
         done.append("opamp layout")
+    return done
+
+
+def build_supervisor(ws: Workspace, lib: str = "opamp_tut", with_layout: bool = True) -> list[str]:
+    """The example opamp-supervisor: build(), plus the end state of the tutorial's
+    walkthroughs, as the tutorial's own workspace has them (examples/shots.py):
+    chapter 8b's setups 'forms' and 'sweep' of tb_opamp_ac, chapter 10's Monte Carlo
+    statistics in the setup 'model', and chapter 13's project my_datasheet (its
+    testbenches in this library, not in 'work'). For teachers: students do these
+    by hand. Runs nothing."""
+
+    from .. import analyses as an, calculator as calc
+    from . import opamp_char
+
+    done = build(ws, lib, with_layout)
+    sch = ws.view_path(lib, "tb_opamp_ac", "schematic").read_text()
+
+    # 8b: the testbench's analyses as forms: the AC with 20 points, a noise analysis
+    # and its input noise at 1 kHz (the calculator's code)
+    s = Setup.load(ws, lib, "tb_opamp_ac")
+    s.sweep = an.Sweep()
+    s.analyses = an.sync([], sch)
+    for a in s.analyses:
+        if a.kind == "ac":
+            a.params["points"] = "20"
+    noise = an.Analysis.new("noise")
+    srcs = [x[2:-1] for x in calc.signals(sch)[1]]
+    if srcs:
+        noise.params["src"] = next((x for x in srcs if "in" in x), srcs[0])
+    s.analyses.append(noise)
+    m = calc.MEASURES["noise_in"]
+    s.outputs = [o for o in s.outputs if o.name != "vn1k"] + [Output(
+        "vn1k", "Input noise, 1 kHz", None, None, m.scale, m.unit,
+        ";".join(m.code("vn1k", {"f": "1k"}, s.plots(sch))))]
+    s.save(ws, lib, "tb_opamp_ac", "forms")
+    # 8b: a sweep of the bias current at three temperatures, with the default setup's outputs
+    s = Setup.load(ws, lib, "tb_opamp_ac")
+    s.sweep = an.Sweep([an.SweepVar("ibias", "step", start="4u", stop="12u", n="2u"),
+                        an.SweepVar("temp", "list", values="-40 27 125")])
+    s.save(ws, lib, "tb_opamp_ac", "sweep")
+    done.append("tb_opamp_ac: setups 'forms' (AC with 20 points, noise, vn1k) and 'sweep' (ibias x temp)")
+
+    # 10: the model's random parameters take the transistor-level statistics
+    if KIT.va_stats:
+        s = Setup.load(ws, lib, "tb_opamp_ac", "model")
+        s.variables.update(KIT.va_stats)
+        s.save(ws, lib, "tb_opamp_ac", "model")
+        done.append("tb_opamp_ac, setup 'model': the Monte Carlo statistics of chapter 10")
+    else:
+        done.append(f"setup 'model': no Monte Carlo statistics for {KIT.title} (its models give no spread)")
+
+    # 13: the step-by-step datasheet, in this library
+    opamp_char.build_guide(ws, lib, dst=lib)
+    done.append(f"tb_offset, tb_ol, tb_cmrr and project {opamp_char.GUIDE} (chapter 13)")
     return done
 
 

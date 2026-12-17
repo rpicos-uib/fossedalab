@@ -211,16 +211,21 @@ def register(server, ctx, destructive: bool) -> None:
         return do("new_testbench", f"new testbench {lib}/{tb} for {cell}", [L.path / tb],
                   lambda: templates.create_testbench(ws, lib, cell, tb) and None)
 
-    def install_example(lib: str = "opamp_tut", with_layout: bool = True):
+    def install_example(lib: str = "opamp_tut", with_layout: bool = True, supervisor: bool = False):
         from ..examples import opamp
         existing = {l.name: l for l in ws.libraries()}
         if lib in existing:
             raise ToolError(f"library {lib} exists already: pick another name (lib)")
+        if supervisor and ctx.student:
+            raise ToolError("the supervisor's example has the tutorial's walkthroughs done: it is for teachers. "
+                            "Students do them by hand (install_example without supervisor)")
         path = ws.root / "libs" / lib
+        build = opamp.build_supervisor if supervisor else opamp.build
 
         def go():
-            return {"steps": opamp.build(ws, lib, with_layout=with_layout)}
-        return do("install_example", f"the tutorial's op-amp as library {lib}", [ws.lib_file, path], go)
+            return {"steps": build(ws, lib, with_layout=with_layout)}
+        return do("install_example", f"the tutorial's op-amp{' (supervisor)' if supervisor else ''} as library {lib}",
+                  [ws.lib_file, path, ws.root / "projects"], go)
 
     server.add(Tool("new_library", "Make a new library in the workspace (File > New library...).",
                     new_library, {"name": {"type": "string"}}, ["name"], read_only=False))
@@ -244,7 +249,12 @@ def register(server, ctx, destructive: bool) -> None:
                                        "projects) as a new library, for this workspace's PDK. Never the exercise's "
                                        "solution.",
                     install_example, {"lib": {"type": "string", "description": "library name (default opamp_tut)"},
-                                      "with_layout": {"type": "boolean"}}, [], read_only=False))
+                                      "with_layout": {"type": "boolean"},
+                                      "supervisor": {"type": "boolean",
+                                                     "description": "teachers only: also the end state of the "
+                                                                    "tutorial's walkthroughs (chapters 8b, 10, 13), "
+                                                                    "as the tutorial's own workspace has it"}},
+                    [], read_only=False))
 
     # --- undo ------------------------------------------------------------------------------
 

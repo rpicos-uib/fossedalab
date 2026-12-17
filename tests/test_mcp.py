@@ -506,6 +506,24 @@ t14 = next((json.loads(t) for t in texts(rep14[2]) if t.startswith("{") and '"pa
 check("test_pdk: the IHP self-test passes, as a job", t14 is not None and t14.get("passed") is True,
       texts(rep14[2]))
 
+# --- install_example: the supervisor's example (teachers only), undone with its projects -----
+proj_before = fingerprint(W / "projects")
+lib_w2 = (W / "fossedalab.lib").read_text()
+rep15, _, _ = session(W, [init(), call(2, "install_example", lib="sup_tut", with_layout=False, supervisor=True)],
+                      {"FOSSEDALAB_COURSES": "lab2"}, flags=EDIT)
+check("install_example supervisor: refused for students", rep15[2]["result"]["isError"]
+      and "for teachers" in texts(rep15[2])[-1] and not (W / "libs" / "sup_tut").exists())
+rep16, _, _ = session(W, [init(), call(2, "install_example", lib="sup_tut", with_layout=False, supervisor=True)],
+                      flags=EDIT)
+check("install_example supervisor: the walkthroughs' setups and project",
+      not rep16[2]["result"]["isError"] and (W / "libs" / "sup_tut" / "tb_opamp_ac" / "tb_opamp_ac.sweep.simenv.json").is_file()
+      and (W / "projects" / "my_datasheet.project.json").is_file(), texts(rep16[2])[-1][:300])
+rep16u, _, _ = session(W, [init(), call(2, "undo_last")], flags=EDIT)
+check("undo install_example: library, fossedalab.lib and projects as they were",
+      not rep16u[2]["result"]["isError"] and not (W / "libs" / "sup_tut").exists()
+      and (W / "fossedalab.lib").read_text() == lib_w2 and fingerprint(W / "projects") == proj_before,
+      texts(rep16u[2])[-1][:300])
+
 # --- the record ------------------------------------------------------------------------
 log = W / ".fossedalab" / "assistant" / "log.jsonl"
 ev_all = [json.loads(l) for l in log.read_text().splitlines()]
