@@ -113,6 +113,43 @@ def register(server, ctx) -> None:
                                                               "(default <cell>.sch)"}},
                     ["lib", "cell"]))
 
+    def list_workspaces():
+        from .. import config, libimport
+        from ..course import workspace_of
+        seen, out = set(), []
+
+        def add(p: Path, why: str) -> None:
+            try:
+                r = Path(p).expanduser().resolve()
+            except OSError:
+                return
+            if r in seen:
+                return
+            seen.add(r)
+            w = Workspace(r, readonly=True)
+            if not w.exists():
+                return
+            try:
+                libs = [l.name for l in w.own_libraries()]
+                pdk = w.pdk_name
+            except (OSError, ValueError, KeyError):
+                libs, pdk = [], "?"
+            out.append({"path": str(r), "why": why, "pdk": pdk, "libraries": libs,
+                        "this one": r == ws.root.resolve()})
+        add(ws.root, "this workspace")
+        for c in config.courses():
+            add(workspace_of(c, Path.home()), f"course {c}")
+        for p in libimport.recent():
+            add(p, "opened recently")
+        return {"workspaces": out,
+                "note": "copy_library / move_library (with --allow-edit) take a library to one of these "
+                        "with the same PDK."}
+
+    server.add(Tool("list_workspaces",
+                    "The person's FOSSEDAlab workspaces this server knows of (this one, their courses', the "
+                    "recently opened ones), each with its PDK and own libraries.",
+                    list_workspaces, {}, []))
+
     def read_view(lib: str, cell: str, view: str = "schematic", file: str = "",
                   offset: int = 0, max_chars: int = 60000) -> dict:
         L = _cell(ws, lib, cell)

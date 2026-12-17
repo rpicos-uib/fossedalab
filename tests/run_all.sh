@@ -58,6 +58,11 @@ echo "== courses: supervisor, wizard, students' courses (Tk)"
 exec 3>$TMP/display2; Xvfb -displayfd 3 -screen 0 1400x900x24 -nolisten tcp >/dev/null 2>&1 & XP=\$!
 sleep 2; DISPLAY=:\$(cat $TMP/display2) python3 $HERE/test_courses_gui.py $TMP/courses $TMP/courses_shots; rc=\$?
 kill \$XP; exit \$rc" || fail=1
+echo "== the AI assistant's record: supervisor roster and panel, Help > Assistant record (Tk)"
+"$RUN" bash -c "
+exec 3>$TMP/display7; Xvfb -displayfd 3 -screen 0 1400x900x24 -nolisten tcp >/dev/null 2>&1 & XP=\$!
+sleep 2; DISPLAY=:\$(cat $TMP/display7) python3 $HERE/test_assistant_gui.py $TMP/assistant $TMP/assistant_shots; rc=\$?
+kill \$XP; exit \$rc" || fail=1
 echo "== op-amp example: build, DRC, LVS, corners, Monte Carlo, Verilog-A model"
 "$RUN" bash -c "
 set -e

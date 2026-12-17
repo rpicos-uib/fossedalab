@@ -559,7 +559,8 @@ def cmd_status(ws: Workspace, args) -> int:
 def cmd_mcp(ws: Workspace, args) -> int:
     from .mcp.server import main as mcp_main
 
-    return mcp_main(ws, allow_edit=args.allow_edit, allow_destructive=args.allow_destructive)
+    return mcp_main(ws, allow_edit=args.allow_edit, allow_destructive=args.allow_destructive,
+                    allow_pdk=args.allow_pdk)
 
 
 def cmd_selftest(ws: Workspace, args) -> int:
@@ -803,7 +804,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--allow-edit", action="store_true",
                    help="also let the assistant change setups and make new cells (off by default)")
     s.add_argument("--allow-destructive", action="store_true",
-                   help="with --allow-edit: also delete, rename and import")
+                   help="with --allow-edit: also delete and rename cells, and move libraries to another workspace")
+    s.add_argument("--allow-pdk", action="store_true",
+                   help="with --allow-edit: also save new PDK descriptions for this user (never for students)")
     s.set_defaults(func=cmd_mcp)
 
     s = sub.add_parser("selftest", help="check every tool and flow on real PDK data (an inverter)")

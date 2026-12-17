@@ -2,7 +2,9 @@
 
 Reads the students' workspaces through the group ACLs set at install
 (read-only); writes only to the supervisor's own workspace
-(<ws>/.fossedalab/supervisor/notes/<user>.txt).
+(<ws>/.fossedalab/supervisor/notes/<user>.txt, and <user>.assistant.json: the size
+and hash of the part of the student's assistant record seen last, so that a record
+cut short or edited shows as "record changed").
 """
 
 from __future__ import annotations
@@ -12,14 +14,16 @@ import os
 import queue
 import threading
 import tkinter as tk
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 from typing import Callable
 
 from .. import config
+from ..mcp import record
 from ..workspace import Workspace, fmt_time
 from . import sorting, style
+from .assistant_record import RecordView
 
 
 @dataclass
@@ -33,10 +37,35 @@ class StudentRow:
     drc: str = ""
     lvs: str = ""
     pex: str = ""
+    assistant: str = ""
+    changed: list = field(default_factory=list)     # dates the assistant record was found changed
 
 
-def scan_student(user: str, home: Path, course: str = "") -> StudentRow:
+def assistant_state(notes_dir: Path, user: str) -> Path:
+    return notes_dir / f"{user}.assistant.json"
+
+
+def scan_assistant(row: StudentRow, ws_root: Path, notes_dir: Path | None) -> None:
+    log = record.log_path(ws_root)
+    row.assistant = record.column(record.read(log))
+    if notes_dir is not None and (log.exists() or assistant_state(notes_dir, row.user).exists()):
+        row.changed = record.check_seen(log, assistant_state(notes_dir, row.user))
+    if row.changed:
+        row.assistant = "record changed" + (f"; {row.assistant}" if row.assistant else "")
+
+
+def scan_student(user: str, home: Path, course: str = "", notes_dir: Path | None = None) -> StudentRow:
     ws = Workspace(config.student_workspace(course, home), readonly=True)
+    row = _scan(user, ws)
+    if row.state not in ("no workspace", "no access"):
+        try:
+            scan_assistant(row, ws.root, notes_dir)
+        except OSError:
+            pass
+    return row
+
+
+def _scan(user: str, ws: Workspace) -> StudentRow:
     if not ws.root.exists():
         return StudentRow(user, "no workspace")
     if not os.access(ws.root, os.R_OK | os.X_OK):
@@ -66,7 +95,8 @@ def scan_student(user: str, home: Path, course: str = "") -> StudentRow:
 class RosterWindow(tk.Toplevel):
     COLS = (("state", "Workspace", 110), ("libs", "Libs", 50), ("cells", "Cells", 55),
             ("last", "Last change", 130), ("sim", "Sim ok", 65), ("drc", "DRC ok", 65),
-            ("lvs", "LVS ok", 65), ("pex", "PEX ok", 65), ("note", "Notes", 260))
+            ("lvs", "LVS ok", 65), ("pex", "PEX ok", 65), ("assistant", "Assistant", 200),
+            ("note", "Notes", 190))
 
     def __init__(self, master, my_ws: Workspace, on_open: Callable[[str], None], course: str = ""):
         super().__init__(master)
@@ -75,7 +105,7 @@ class RosterWindow(tk.Toplevel):
             my_ws.root / ".fossedalab" / "supervisor" / "notes"
         self.rows: list[StudentRow] = []
         self.title(f"FOSSEDAlab roster: {course}" if course else "FOSSEDAlab roster")
-        self.geometry("1100x520")
+        self.geometry("1240x660")
         style.apply(self)
 
         bar = ttk.Frame(self, padding=8)
@@ -92,7 +122,7 @@ class RosterWindow(tk.Toplevel):
         self.tree.column("#0", width=120)
         for c, t, w in self.COLS:
             self.tree.heading(c, text=t)
-            self.tree.column(c, width=w, anchor="w" if c in ("note", "state", "last") else "center")
+            self.tree.column(c, width=w, anchor="w" if c in ("note", "state", "last", "assistant") else "center")
         ys = ttk.Scrollbar(frame, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=ys.set)
         self.tree.pack(side="left", fill="both", expand=True)
@@ -106,12 +136,22 @@ class RosterWindow(tk.Toplevel):
         nb.pack(fill="x")
         ttk.Button(nb, text="Open workspace", style="Accent.TButton",
                    command=self.open_selected).pack(side="left")
-        ttk.Label(nb, text="Notes on the selected student (only you see them):",
-                  style="Muted.TLabel").pack(side="left", padx=12)
-        ttk.Button(nb, text="Save notes", command=self.save_note).pack(side="right")
-        self.note = tk.Text(self, height=5, wrap="word")
-        self.note.pack(fill="x", padx=8, pady=(0, 8))
-        self.tree.bind("<<TreeviewSelect>>", lambda e: self.load_note())
+        tabs = ttk.Notebook(self)
+        tabs.pack(fill="x", padx=8, pady=(0, 8))
+        notes = ttk.Frame(tabs, padding=6)
+        tabs.add(notes, text="Notes")
+        nh = ttk.Frame(notes)
+        nh.pack(fill="x")
+        ttk.Label(nh, text="Notes on the selected student (only you see them):",
+                  style="Muted.TLabel").pack(side="left")
+        ttk.Button(nh, text="Save notes", command=self.save_note).pack(side="right")
+        self.note = tk.Text(notes, height=7, wrap="word")
+        self.note.pack(fill="x", pady=(4, 0))
+        self.record = RecordView(tabs, height=8)
+        self.record.configure(padding=6)
+        tabs.add(self.record, text="Assistant record")
+        self.tabs = tabs
+        self.tree.bind("<<TreeviewSelect>>", lambda e: self.select())
         self.refresh()
 
     def _note_path(self, user: str) -> Path:
@@ -131,7 +171,8 @@ class RosterWindow(tk.Toplevel):
         # Tk may only be touched from its own thread: the scan reports
         # through a queue that _poll() reads.
         results: queue.Queue = queue.Queue()
-        threading.Thread(target=lambda: results.put([scan_student(u, h, self.course) for u, h in roster]),
+        threading.Thread(target=lambda: results.put([scan_student(u, h, self.course, self.notes_dir)
+                                                     for u, h in roster]),
                          daemon=True).start()
         self._poll(results)
 
@@ -153,10 +194,11 @@ class RosterWindow(tk.Toplevel):
             if p.is_file():
                 note = p.read_text(errors="replace").strip().splitlines()[0:1]
                 note = note[0] if note else ""
-            tag = "bad" if r.state in ("no access", "partial access") else ("idle" if r.state != "ok" else "")
+            tag = "bad" if r.state in ("no access", "partial access") or r.changed else \
+                ("idle" if r.state != "ok" else "")
             self.tree.insert("", "end", iid=r.user, text=r.user, tags=(tag,) if tag else (),
                              values=(r.state, r.libs or "", r.cells or "", fmt_time(r.last),
-                                     r.sim, r.drc, r.lvs, r.pex, note))
+                                     r.sim, r.drc, r.lvs, r.pex, r.assistant, note))
         self.sorter.apply()
 
     def selected(self) -> str | None:
@@ -167,6 +209,20 @@ class RosterWindow(tk.Toplevel):
         user = self.selected()
         if user:
             self.on_open(user)
+
+    def select(self) -> None:
+        self.load_note()
+        self.load_record()
+
+    def load_record(self) -> None:
+        user = self.selected()
+        row = next((r for r in self.rows if r.user == user), None)
+        if row is None:
+            self.record.show(None, head="Select a student.")
+            return
+        home = dict(config.roster(self.course or None)).get(user)
+        ws_root = config.student_workspace(self.course, home) if home else None
+        self.record.show(ws_root, row.changed)
 
     def load_note(self) -> None:
         self.note.delete("1.0", "end")
@@ -191,7 +247,7 @@ class RosterWindow(tk.Toplevel):
         with open(path, "w", newline="") as f:
             w = csv.writer(f)
             w.writerow(["user", "workspace", "libraries", "cells", "last_change",
-                        "sim_ok", "drc_ok", "lvs_ok", "pex_ok"])
+                        "sim_ok", "drc_ok", "lvs_ok", "pex_ok", "assistant"])
             for r in self.rows:
                 w.writerow([r.user, r.state, r.libs, r.cells, fmt_time(r.last),
-                            r.sim, r.drc, r.lvs, r.pex])
+                            r.sim, r.drc, r.lvs, r.pex, r.assistant])

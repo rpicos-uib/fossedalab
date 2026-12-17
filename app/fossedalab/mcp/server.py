@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 
 from .. import __version__
 from ..workspace import Workspace
-from . import record, teaching, tools_edit, tools_jobs, tools_read, tools_run
+from . import record, teaching, tools_edit, tools_jobs, tools_pdk, tools_read, tools_run
 from .jobs import Jobs
 from .protocol import Server, Tool, ToolError, text
 
@@ -29,10 +29,14 @@ class Context:
     record: record.Record | None = None
     told: bool = False          # the notice went out in a tool result
     jobs: Jobs | None = None    # background runs (one at a time)
+    client: dict = field(default_factory=dict)   # the client's name and version (initialize)
+    answer: object = None       # tools_jobs: a job's result if it ends within 'wait', else its status
 
 
-def build(ws: Workspace, allow_edit: bool = False, allow_destructive: bool = False) -> tuple[Server, Context]:
-    ctx = Context(ws, {"allow_edit": allow_edit, "allow_destructive": allow_destructive and allow_edit})
+def build(ws: Workspace, allow_edit: bool = False, allow_destructive: bool = False,
+          allow_pdk: bool = False) -> tuple[Server, Context]:
+    ctx = Context(ws, {"allow_edit": allow_edit, "allow_destructive": allow_destructive and allow_edit,
+                       "allow_pdk": allow_pdk and allow_edit})
     ctx.student = record.is_student()
     ctx.notice = record.notice(ctx.student)
     off = record.assistant_off()
@@ -51,6 +55,7 @@ def build(ws: Workspace, allow_edit: bool = False, allow_destructive: bool = Fal
 
     def on_initialize(params: dict) -> str:
         client = params.get("clientInfo") or {}
+        ctx.client = client
         if ctx.record:
             ctx.record.start(client, ctx.flags)
         elif ctx.blocked and ws.exists():
@@ -97,8 +102,10 @@ def build(ws: Workspace, allow_edit: bool = False, allow_destructive: bool = Fal
     tools_run.register(server, ctx)
     ctx.jobs = ctx.jobs or Jobs(ws.setup_dir / "jobs")
     tools_jobs.register(server, ctx)
+    do = None
     if ctx.flags["allow_edit"]:
-        tools_edit.register(server, ctx, destructive=ctx.flags["allow_destructive"])
+        do = tools_edit.register(server, ctx, destructive=ctx.flags["allow_destructive"])
+    tools_pdk.register(server, ctx, allow=ctx.flags["allow_pdk"], record_change=do)
     server.add(Tool("add_note",
                     "Write one sentence into FOSSEDAlab's record of this session: what the person asked you to do. "
                     "Call it for each new request. The record is part of the workspace (students: their teacher "
@@ -109,14 +116,14 @@ def build(ws: Workspace, allow_edit: bool = False, allow_destructive: bool = Fal
     return server, ctx
 
 
-def main(ws: Workspace, allow_edit: bool = False, allow_destructive: bool = False) -> int:
+def main(ws: Workspace, allow_edit: bool = False, allow_destructive: bool = False, allow_pdk: bool = False) -> int:
     # stdout carries JSON-RPC only: keep the real one, and send everything else
     # (print, child processes) to stderr.
     out = io.TextIOWrapper(os.fdopen(os.dup(1), "wb"), encoding="utf-8", line_buffering=False)
     os.dup2(2, 1)
     sys.stdout = sys.stderr
     inp = io.TextIOWrapper(sys.stdin.buffer, encoding="utf-8", errors="replace")
-    server, ctx = build(ws, allow_edit, allow_destructive)
+    server, ctx = build(ws, allow_edit, allow_destructive, allow_pdk)
     print(f"fossedalab mcp: workspace {ws.root}" + (f" -- {ctx.blocked}" if ctx.blocked else ""), file=sys.stderr)
     try:
         server.serve(inp, out)

@@ -345,16 +345,24 @@ claude mcp add fossedalab -- /opt/fosslab/bin/fossedalab-run fossedalab mcp -w ~
   testbench's setup (variables, outputs and specs, corners, Monte Carlo,
   sweeps, analyses) and make libraries, cells, views, symbols and
   testbenches, and `undo_last` takes back its last change (it refuses if the
-  files were changed since). `--allow-destructive` also allows deleting and
-  renaming cells. It never draws schematics or layouts, and never installs
-  the exercise's solution.
+  files were changed since). It can also copy libraries into another of
+  the person's workspaces with the same PDK. `--allow-destructive` also
+  allows deleting and renaming cells and moving libraries. It looks at a new
+  PDK's folder and runs a PDK's self-test by default; saving a new PDK
+  description (for this user only, never for students) needs `--allow-pdk`
+  as well. Before writing outside the workspace it must say what goes where
+  and wait for a yes. It never draws schematics or layouts, and never
+  installs the exercise's solution.
 - **A learning tool.** The server asks the assistant to explain each run,
   to point to the menu that does the same and to the tutorial chapter, and to
   guide exercises with hints instead of solving them.
 - **A record.** Every call is written to `.fossedalab/assistant/log.jsonl` in
   the workspace (tools, runs, files changed; not the conversation). The first
   result of every session says so. Students are told that their teacher can
-  read it (the supervisor's view of it is step 5 of the design).
+  read it: the supervisor's roster has an *Assistant* column and an
+  *Assistant record* tab, and says "record changed" if a student's record was
+  cut short or edited. Students see the same text in *Help > Assistant
+  record*.
 - **Exams.** `assistant off` in a course file (Supervisor > Courses: *Allow
   the AI assistant*) turns the server off for that course's students until it
   is turned on again.

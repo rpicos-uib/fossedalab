@@ -152,6 +152,7 @@ class MainWindow:
             h.add_command(label="Tutorial", command=lambda: webbrowser.open(config.TUTORIAL_URL))
         h.add_command(label="Quick guide", command=self.quick_guide)
         h.add_command(label="PDKs...", command=self.show_pdks)
+        h.add_command(label="Assistant record", command=self.show_assistant_record)
         h.add_command(label="About", command=lambda: messagebox.showinfo(
             "FOSSEDAlab", f"FOSSEDAlab {__version__}\nIC design manager\nPDK: {self.ws.pdk.title}\n{self.ws.pdk.root}",
             parent=self.root))
@@ -249,13 +250,31 @@ class MainWindow:
         ttk.Separator(bar, orient="vertical").pack(side="left", fill="y", padx=8)
         ttk.Button(bar, text="Sim. Environment", command=self.open_simenv).pack(side="left")
 
-        self.status = ttk.Label(self.root, padding=(8, 2, 8, 6), style="Muted.TLabel")
-        self.status.pack(fill="x")
+        sb = ttk.Frame(self.root)
+        sb.pack(fill="x")
+        # the AI assistant's record, when there is one (mcp/record.py): students are told it exists
+        self.assistant_note = ttk.Label(sb, padding=(8, 2, 8, 6), style="Muted.TLabel", cursor="hand2")
+        self.assistant_note.pack(side="right")
+        self.assistant_note.bind("<Button-1>", lambda e: self.show_assistant_record())
+        self.status = ttk.Label(sb, padding=(8, 2, 8, 6), style="Muted.TLabel")
+        self.status.pack(side="left", fill="x", expand=True)
         self._info("Right-click a library, cell or view for everything you can do with it.")
 
     def _start_xschem(self) -> None:
         rc, env = tools.xschem_setup(self.ws)
         tools.spawn(["xschem", "--rcfile", str(rc)], cwd=self.ws.root, env=env)
+
+    def _assistant_status(self) -> None:
+        from .assistant_record import status_line
+        try:
+            self.assistant_note.configure(text=status_line(self.ws.root))
+        except OSError:
+            self.assistant_note.configure(text="")
+
+    def show_assistant_record(self) -> None:
+        from ..mcp.record import is_student
+        from .assistant_record import open_window
+        open_window(self.root, self.ws.root, student=is_student() and not self.supervisor)
 
     # --- selection helpers ------------------------------------------------------------
 
@@ -296,6 +315,7 @@ class MainWindow:
         self.refresh_libraries(select=lib.name if lib else None, cell=cell)
 
     def refresh_libraries(self, select: str | None = None, cell: str | None = None) -> None:
+        self._assistant_status()
         self.lib_tree.delete(*self.lib_tree.get_children())
         self.libs.clear()
         if not self.ws.exists():

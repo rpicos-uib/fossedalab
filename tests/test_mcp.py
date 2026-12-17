@@ -378,6 +378,134 @@ check("undo after a change by hand: refused in words", rep7b[2]["result"]["isErr
 check("undo after a change by hand: the file kept", SETUPF.read_bytes() == by_hand)
 SETUPF.write_bytes(setup_before)                        # back as it was, for what follows
 
+# --- other workspaces: copy_library, move_library, list_workspaces ------------------------
+W2 = T / "home" / "ws2"                                  # the person's other workspace (same PDK)
+check("second workspace", fl("-w", str(W2), "init").returncode == 0)
+W3 = T / "home" / "ws_sky"                               # another PDK
+r3 = fl("-w", str(W3), "init", "--pdk", "sky130A")
+W4 = T / "elsewhere"                                     # outside the home folder
+fl("-w", str(W4), "init")
+w2_before = fingerprint(W2)
+WORKD = W / "libs" / "work" / "uses_opamp"
+rep8, _, _ = session(W, [
+    init(), {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+    call(3, "list_workspaces"),
+    call(4, "copy_library", libs=["opamp_tut"], to_workspace=str(W2)),
+    call(5, "copy_library", libs=["opamp_tut"], to_workspace=str(W2)),
+    call(6, "copy_library", libs=["opamp_tut"], to_workspace=str(W2), rename={"opamp_tut": "opamp_b"}),
+    call(7, "copy_library", libs=["opamp_tut"], to_workspace=str(W3)),
+    call(8, "copy_library", libs=["opamp_tut"], to_workspace=str(W4)),
+    call(9, "copy_library", libs=["opamp_tut"], to_workspace=str(W)),
+    call(10, "copy_library", libs=["sg13g2_stdcell"], to_workspace=str(W2)),
+], flags=EDIT)
+names8 = {x["name"] for x in rep8[2]["result"]["tools"]}
+check("copy_library with --allow-edit; move_library not without --allow-destructive",
+      "copy_library" in names8 and "move_library" not in names8)
+lw = payload(rep8[3])
+check("list_workspaces: this one, with its PDK", any(x["this one"] and x["pdk"] == "ihp-sg13g2"
+                                                     for x in lw["workspaces"]), lw)
+check("copy_library: copied", not rep8[4]["result"]["isError"]
+      and payload(rep8[4])["libraries there"] == ["opamp_tut"], texts(rep8[4]))
+check("copy_library: a name taken there, in words", rep8[5]["result"]["isError"]
+      and "already exists" in texts(rep8[5])[-1], texts(rep8[5]))
+check("copy_library: renamed", not rep8[6]["result"]["isError"] and (W2 / "libs" / "opamp_b" / "opamp").is_dir())
+tb_b = (W2 / "libs" / "opamp_b" / "tb_opamp_ac" / "tb_opamp_ac.sch").read_text() \
+    if (W2 / "libs" / "opamp_b").is_dir() else ""
+check("copy_library: references follow the rename", "C {opamp_b/opamp/opamp.sym}" in tb_b
+      and "opamp_tut/" not in tb_b)
+check("copy_library: another PDK refused, in words", (r3.returncode != 0) or (
+    rep8[7]["result"]["isError"] and "same PDK" in texts(rep8[7])[-1]), texts(rep8[7]))
+check("copy_library: outside the home refused", rep8[8]["result"]["isError"]
+      and "outside the home" in texts(rep8[8])[-1], texts(rep8[8]))
+check("copy_library: not into this workspace", rep8[9]["result"]["isError"] and "this workspace" in texts(rep8[9])[-1])
+check("copy_library: a PDK library refused", rep8[10]["result"]["isError"] and "own libraries" in texts(rep8[10])[-1])
+log2 = W2 / ".fossedalab" / "assistant" / "log.jsonl"
+ev2 = [json.loads(x) for x in log2.read_text().splitlines()] if log2.is_file() else []
+check("the other workspace's record says it", any(e["event"] == "change" and "copy opamp_tut" in e["what"]
+                                                  for e in ev2)
+      and any(e.get("from_workspace") == str(W.resolve()) for e in ev2), ev2[:2])
+rep8u, _, _ = session(W, [init(), call(11, "undo_last"), call(12, "undo_last")], flags=EDIT)
+check("undo_last twice: the other workspace's libraries as they were",
+      not rep8u[11]["result"]["isError"] and not rep8u[12]["result"]["isError"]
+      and not (W2 / "libs" / "opamp_tut").exists() and not (W2 / "libs" / "opamp_b").exists()
+      and "opamp_tut" not in (W2 / "fossedalab.lib").read_text())
+
+# move: refused while another library uses it; a new library moves and comes back with undo
+WORKD.mkdir(parents=True, exist_ok=True)
+(WORKD / "uses_opamp.sch").write_text("v {xschem version=3.4.5 file_version=1.2}\n"
+                                      "C {opamp_tut/opamp/opamp.sym} 0 0 0 0 {name=x1}\n")
+lib_w = (W / "fossedalab.lib").read_text()
+rep9, _, _ = session(W, [
+    init(), {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+    call(3, "move_library", libs=["opamp_tut"], to_workspace=str(W2)),
+    call(4, "new_library", name="mv_lib"),
+    call(5, "new_cell", lib="mv_lib", cell="c1", views=["schematic"]),
+    call(6, "move_library", libs=["mv_lib"], to_workspace=str(W2)),
+    call(7, "list_cells", lib="mv_lib"),
+], flags=DEST)
+check("move_library with --allow-destructive, marked destructive",
+      [x for x in rep9[2]["result"]["tools"] if x["name"] == "move_library"][0]["annotations"]["destructiveHint"])
+check("move_library: refused while another library uses it", rep9[3]["result"]["isError"]
+      and "work here uses opamp_tut" in texts(rep9[3])[-1], texts(rep9[3]))
+check("move_library: moved", not rep9[6]["result"]["isError"] and not (W / "libs" / "mv_lib").exists()
+      and (W2 / "libs" / "mv_lib" / "c1" / "c1.sch").is_file(), texts(rep9[6]))
+check("move_library: gone from here", rep9[7]["result"]["isError"])
+rep9b, _, _ = session(W, [init(), call(2, "undo_last"), call(3, "list_cells", lib="mv_lib")], flags=DEST)
+check("undo the move: back here, gone there", not rep9b[2]["result"]["isError"]
+      and (W / "libs" / "mv_lib" / "c1" / "c1.sch").is_file() and not (W2 / "libs" / "mv_lib").exists()
+      and "mv_lib" not in (W2 / "fossedalab.lib").read_text(), texts(rep9b[2]))
+rep9c, _, _ = session(W, [init(), call(2, "undo_last"), call(3, "undo_last")], flags=DEST)
+check("undo the new cell and library: this workspace as it was", (W / "fossedalab.lib").read_text() == lib_w
+      and not (W / "libs" / "mv_lib").exists())
+import shutil as _sh
+_sh.rmtree(WORKD)
+
+# --- PDKs: detect_pdk (read), add_pdk (--allow-pdk, not students), test_pdk (a job) -------
+FAKE = T / "home" / "pdks" / "fakepdk"
+(FAKE / "libs.tech" / "ngspice").mkdir(parents=True, exist_ok=True)
+(FAKE / "libs.ref").mkdir(exist_ok=True)
+USERPDK = T / "home" / ".config" / "fossedalab" / "pdks" / "fakepdk.toml"
+rep10, _, _ = session(W, [
+    init(), {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+    call(3, "detect_pdk", folder=str(FAKE)),
+    call(4, "detect_pdk", folder=str(T / "home")),
+    call(5, "detect_pdk", folder=str(FAKE), name="ihp-sg13g2"),
+])
+names10 = {x["name"] for x in rep10[2]["result"]["tools"]}
+check("read+run: detect_pdk and test_pdk, no add_pdk", {"detect_pdk", "test_pdk"} <= names10
+      and "add_pdk" not in names10)
+d10 = payload(rep10[3])
+check("detect_pdk: what to check, the description, the caution",
+      d10["name"] == "fakepdk" and any("no corners" in n for n in d10["check"])
+      and 'name = "fakepdk"' in d10["description_toml"] and "Tools > Add a PDK" in d10["caution"], d10)
+check("detect_pdk: not a PDK folder, in words", rep10[4]["result"]["isError"] and "libs.tech" in texts(rep10[4])[-1])
+check("detect_pdk: a known name refused", rep10[5]["result"]["isError"] and "already knows" in texts(rep10[5])[-1])
+check("detect_pdk wrote nothing", not USERPDK.exists())
+PDKF = ("--allow-edit", "--allow-pdk")
+rep11, _, _ = session(W, [
+    init(), {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+    call(3, "add_pdk", folder=str(FAKE), title="A fake PDK"),
+    call(4, "add_pdk", folder=str(FAKE)),
+    call(5, "workspace_info"),
+], flags=PDKF)
+check("--allow-pdk: add_pdk offered", "add_pdk" in {x["name"] for x in rep11[2]["result"]["tools"]})
+check("add_pdk: saved for this user only", not rep11[3]["result"]["isError"] and USERPDK.is_file()
+      and "sudo cp" in payload(rep11[3])["for everybody"], texts(rep11[3]))
+check("add_pdk: never replaces a known one", rep11[4]["result"]["isError"] and "already" in texts(rep11[4])[-1],
+      texts(rep11[4]))
+check("add_pdk: this workspace keeps its PDK", payload(rep11[5])["pdk"] == "ihp-sg13g2")
+rep11u, _, _ = session(W, [init(), call(6, "undo_last")], flags=PDKF)
+check("undo_last: the description removed", not rep11u[6]["result"]["isError"] and not USERPDK.exists())
+rep12, _, _ = session(W, [init(), {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}], flags=("--allow-pdk",))
+check("--allow-pdk needs --allow-edit", "add_pdk" not in {x["name"] for x in rep12[2]["result"]["tools"]})
+rep13, _, _ = session(W, [init(), call(2, "add_pdk", folder=str(FAKE))], {"FOSSEDALAB_COURSES": "lab2"}, flags=PDKF)
+check("add_pdk: refused for students", rep13[2]["result"]["isError"] and "students" in texts(rep13[2])[-1]
+      and not USERPDK.exists())
+rep14, _, _ = session(W, [init(), call(2, "test_pdk", name="ihp-sg13g2", wait=120)])
+t14 = next((json.loads(t) for t in texts(rep14[2]) if t.startswith("{") and '"passed"' in t), None)
+check("test_pdk: the IHP self-test passes, as a job", t14 is not None and t14.get("passed") is True,
+      texts(rep14[2]))
+
 # --- the record ------------------------------------------------------------------------
 log = W / ".fossedalab" / "assistant" / "log.jsonl"
 ev_all = [json.loads(l) for l in log.read_text().splitlines()]

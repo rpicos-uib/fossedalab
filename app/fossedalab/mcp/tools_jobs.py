@@ -36,6 +36,8 @@ def register(server, ctx) -> None:
                 "next": "still running: call job_status (it waits up to 'wait' seconds) or job_cancel. "
                         "Meanwhile, explain to the person what this run shows and how to read it."}
 
+    ctx.answer = answer                      # tools_pdk's test_pdk answers the same way
+
     def finished(job: Job):
         st = job.status()
         if job.state != "done":
@@ -63,7 +65,8 @@ def register(server, ctx) -> None:
             kw = {"echo": job.echo, "progress": job.progress}
             rs = run(ws, lib, cell, s, **kw)
             out = summarize(rs, s.outputs)
-            record_result(ctx, f"run_{kind}", f"{lib}/{cell}", out, job=job.id)
+            record_result(ctx, f"run_{kind}", f"{lib}/{cell}", out, job=job.id,
+                          **({"cancelled": True} if job.token.cancelled else {}))
             return [text(json.dumps(out, indent=1, default=str))] + \
                 (charts(Path(rs.run_dir), limit=6) if with_charts else [])
 

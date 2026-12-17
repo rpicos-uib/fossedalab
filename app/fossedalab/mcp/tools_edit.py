@@ -3,17 +3,28 @@
 Every change goes through undo.Undo (a copy first, undo_last puts it back),
 is written into the record, and asks a running Library Manager to refresh.
 Deleting and renaming need ``--allow-destructive`` as well.
+
+copy_library / move_library take libraries to another of the person's workspaces.
+Cautions: the target must be a workspace with the same PDK, inside the home, that
+the user can write; names must be free there; libraries the copied ones use must
+go along (or the person says to leave them); the target's record gets a line too;
+a move also needs --allow-destructive, takes only libraries whose folder is inside
+this workspace, and refuses while other libraries here still use them. Both are
+undone by undo_last, in both workspaces.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from .. import analyses as an, ipc, simenv, templates
+import os
+
+from .. import analyses as an, ipc, libimport, simenv, templates
 from ..workspace import KIND_BY_NAME, Workspace, check_name
 from .protocol import Tool, ToolError
 from .tools_read import CELL, LIB, _cell, _lib
 from .tools_run import SETUP
+from . import record
 from .undo import Undo
 
 OUTPUT_FIELDS = set(simenv.Output.__dataclass_fields__)
@@ -250,13 +261,124 @@ def register(server, ctx, destructive: bool) -> None:
         return {"undone": entry["what"], "made": entry["time"],
                 "restored": [rel(it["path"]) for it in entry["items"]]}
 
+    def _target(to_workspace: str) -> Workspace:
+        dst = Path(to_workspace).expanduser()
+        if not dst.is_dir():
+            raise ToolError(f"{to_workspace}: no such folder (list_workspaces shows the person's workspaces)")
+        dst = dst.resolve()
+        tw = Workspace(dst)
+        if not tw.exists():
+            raise ToolError(f"{dst} is not a FOSSEDAlab workspace (it has no fossedalab.lib)")
+        if dst == ws.root.resolve():
+            raise ToolError("that is this workspace: to copy a cell inside it, use the Library Manager "
+                            "(Cell > Copy cell...)")
+        if libimport.outside_home(dst):
+            raise ToolError(f"{dst} is outside the home folder: libraries go only to the person's own workspaces")
+        if not (os.access(dst, os.W_OK) and os.access(tw.lib_file, os.W_OK)):
+            raise ToolError(f"{dst} cannot be written by this user (a teacher's or another person's workspace?)")
+        if tw.pdk_name != ws.pdk_name:
+            raise ToolError(f"{dst} is for {tw.pdk_name} and this workspace for {ws.pdk_name}: a library moves "
+                            "only between workspaces of the same PDK. For another PDK the person imports it "
+                            "(File > Import libraries...) and replaces its devices (Tools > Replace devices...)")
+        return tw
+
+    def _transfer(tool: str, libs: list, to_workspace: str, rename: dict | None, leave_missing: bool,
+                  move: bool):
+        if not libs:
+            raise ToolError(f"{tool}: name at least one library")
+        for name in libs:
+            own_lib(name)
+        tw = _target(to_workspace)
+        src = libimport.scan(ws.root)
+        rename = rename or {}
+        bad = [k for k in rename if k not in libs]
+        if bad:
+            raise ToolError(f"{tool}: rename names libraries that are not being copied: {', '.join(bad)}")
+        picks = {name: str(rename.get(name, name)) for name in libs}
+        errs = libimport.problems(tw, src, picks, "copy")
+        if errs:
+            raise ToolError(f"{tool}: " + "; ".join(errs))
+        need = libimport.missing(tw, src, picks)
+        if need and not leave_missing:
+            raise ToolError(f"{tool}: " + "; ".join(f"{k} uses {', '.join(sorted(v))}" for k, v in need.items())
+                            + f", which {tw.root} does not have. Add them to libs, or say leave_missing=true "
+                              "(their symbols will then be missing there).")
+        if move:
+            for name in libs:
+                L = ws.library(name)
+                if not L.path.resolve().is_relative_to(ws.root.resolve()):
+                    raise ToolError(f"{name} lives outside this workspace ({L.path}): it is linked, not owned; "
+                                    "copy it instead")
+            users = {}
+            for other in ws.own_libraries():
+                if other.name in libs or not other.path.is_dir():
+                    continue
+                used = libimport._uses(other.path) & set(libs)
+                if used:
+                    users[other.name] = used
+            if users:
+                raise ToolError(f"{tool}: " + "; ".join(f"{k} here uses {', '.join(sorted(v))}"
+                                                        for k, v in users.items())
+                                + ". Moving would break it: copy instead, or move those too.")
+        paths = [tw.lib_file] + [tw.root / "libs" / picks[n] for n in libs]
+        if move:
+            paths += [ws.lib_file] + [ws.library(n).path for n in libs]
+        verb = "move" if move else "copy"
+        what = (f"{verb} {', '.join(f'{n}' + (f' as {picks[n]}' if picks[n] != n else '') for n in libs)} "
+                f"to {tw.root}")
+
+        def body():
+            added = libimport.run(tw, src, picks, "copy")
+            if move:
+                for n in libs:
+                    ws.remove_library(n, delete_files=True)
+            try:                    # the other workspace's record says it too
+                r = record.Record(tw.root)
+                if not r.writable():
+                    r.write("session", user=os.environ.get("USER", ""), client=ctx.client, flags=ctx.flags,
+                            courses=record.my_courses(), from_workspace=str(ws.root))
+                    r.write("change", tool=tool, what=what, files=[f"libs/{a}" for a in added],
+                            undo=f"from {ws.root}")
+            except OSError:
+                pass
+            ipc.send({"cmd": "refresh"})
+            return {"to": str(tw.root), "libraries there": added,
+                    "next": "open that workspace in the Library Manager (File > Open workspace...) to see them"
+                            + ("; undo_last (here) brings them back" if move else "")}
+        return do(tool, what, paths, body)
+
+    def copy_library(libs: list, to_workspace: str, rename: dict | None = None, leave_missing: bool = False):
+        return _transfer("copy_library", libs, to_workspace, rename, leave_missing, move=False)
+
+    TRANSFER = {"libs": {"type": "array", "items": {"type": "string"},
+                         "description": "this workspace's libraries to take (with the ones they use)"},
+                "to_workspace": {"type": "string",
+                                 "description": "the other workspace's folder (list_workspaces shows them)"},
+                "rename": {"type": "object", "description": "new names there, {old: new}, for names taken there"},
+                "leave_missing": {"type": "boolean",
+                                  "description": "go ahead although a library they use is not taken along"}}
+    server.add(Tool("copy_library",
+                    "Copy libraries of this workspace into another of the person's workspaces (same PDK), as "
+                    "File > Import libraries... does from the other side. References between the copied libraries "
+                    "follow a rename. undo_last removes the copy.",
+                    copy_library, TRANSFER, ["libs", "to_workspace"], read_only=False))
+
     server.add(Tool("undo_last",
                     "Undo the assistant's last change in this workspace (also from an earlier session). Refuses, "
                     "changing nothing, if those files were changed since by someone else.",
                     undo_last, {}, [], read_only=False))
 
     if not destructive:
-        return
+        return do
+
+    def move_library(libs: list, to_workspace: str, rename: dict | None = None, leave_missing: bool = False):
+        return _transfer("move_library", libs, to_workspace, rename, leave_missing, move=True)
+
+    server.add(Tool("move_library",
+                    "Move libraries of this workspace to another of the person's workspaces (same PDK): copied "
+                    "there, then removed here (files too). Refuses while other libraries here use them. "
+                    "undo_last (here) puts both workspaces back.",
+                    move_library, TRANSFER, ["libs", "to_workspace"], read_only=False, destructive=True))
 
     def delete_cell(lib: str, cell: str):
         L = own_lib(lib)
@@ -283,3 +405,4 @@ def register(server, ctx, destructive: bool) -> None:
     server.add(Tool("rename_cell", "Rename a cell and update every schematic that uses it (Cell > Rename cell...).",
                     rename_cell, {"lib": LIB, "cell": CELL, "new_name": {"type": "string"}},
                     ["lib", "cell", "new_name"], read_only=False, destructive=True))
+    return do

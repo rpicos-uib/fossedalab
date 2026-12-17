@@ -2,7 +2,8 @@
 
 Status: **draft**. The user answered the open questions on 2026-12-17: it is for anybody, it is read+run by default,
 it keeps a record of the assistant's work that the supervisor can check (and it tells the students so), and it gets a tutorial page.
-Steps 1-3 are committed (d61ccca, 941f2b2, 9a9622a); step 4 is implemented (not committed); see HANDOFF.md.
+Steps 1-4 are committed (d61ccca, 941f2b2, 9a9622a, b99648f); step 5 and the transfer and PDK tools (4b) are
+implemented (not committed); see HANDOFF.md.
 
 ## Goal
 An AI assistant (Claude Code, Claude Desktop or any MCP client) can work in a FOSSEDAlab workspace the way
@@ -85,8 +86,27 @@ Before each change it saves a copy of the file it touches in `.fossedalab/mcp-un
 one back. The testbench's `.control` block keeps the existing rule: only the changed commands are edited, and the
 measurements stay.
 
+**Other workspaces (4b, asked for on 2026-12-17)**
+`list_workspaces` (read): this workspace, the person's courses' and the recently opened ones, with PDK and libraries.
+`copy_library` (`--allow-edit`) copies libraries into another of the person's workspaces through `libimport.run`
+(references follow a rename); `move_library` (`--allow-destructive`) copies, then removes them here. Cautions:
+the target is a workspace inside the home, writable by the user, with the same PDK (another PDK: the GUI's import plus
+*Replace devices*); names must be free there; libraries the copied ones use go along or the person says
+`leave_missing`; a move takes only libraries whose folder is inside this workspace and refuses while other libraries
+here use them. The target's record gets a session line (`from_workspace`) and the change. `undo_last` here undoes
+both workspaces (the undo copies hold absolute paths).
+
+**PDKs (4b)**
+`detect_pdk` (read, always): `pdkdetect.detect` on a folder, what was found, what to check, the TOML it would save.
+`test_pdk` (a run, always): the self-test as a job, in a temporary folder. `add_pdk` only with `--allow-edit
+--allow-pdk`, and never for students (in a course the teacher chooses the PDK): it saves
+`~/.config/fossedalab/pdks/<name>.toml` for this user only, after checking the TOML and that its root is the folder.
+It never replaces a known PDK (by name or by folder), never writes to `/etc` (the answer gives the administrator's
+command), never changes a workspace's PDK, and `undo_last` removes it. The teaching rule asks the assistant to say
+what will be written where and wait for a yes before anything that writes outside the workspace.
+
 **Destructive (only with `--allow-destructive`, which needs `--allow-edit` as well)**
-`delete_cell`, `rename_cell` (implemented in step 4, both undoable). `import_library` and `replace_devices`: not yet.
+`delete_cell`, `rename_cell` (implemented in step 4, both undoable), `move_library` (4b). `replace_devices`: not yet.
 
 `install_example` never installs the exercise's solution (the teaching rule). Setting the views per cell
 (`set_views`) is not in `update_setup` yet.
@@ -104,7 +124,7 @@ never starts a GUI program.
 - Courses and students (`course.py`, the supervisor): they hold students' names.
 - Drawing or editing schematics and layouts directly. The assistant can read them, and it can make a new cell from a
   template, but drawing stays with the person in xschem/KLayout. This can be looked at again later.
-- `shots`, `selftest`, `pdk-detect`: maintainer jobs, run from the shell.
+- `shots`: a maintainer job, run from the shell. (`pdk-detect` and `selftest` became `detect_pdk` / `test_pdk`, 4b.)
 
 ## Record of the assistant's work
 Every user gets it, students or not. Students are told about it.
@@ -195,6 +215,10 @@ themselves, in xschem and the Simulation Environment, and the assistant runs, re
 5. The record in the supervisor: the Assistant column, the Assistant record panel, the "record changed" check, and
    *Help > Assistant record* plus the status bar line in the Library Manager. Test: a fake roster with
    two students, one log cut short (check "record changed"). No real names in the tests or in the screenshots.
+   Implemented: `record.summary/column/format_text/check_seen`, `gui/assistant_record.py` (shared by the roster's
+   *Assistant record* tab and *Help > Assistant record*), the seen state in `supervisor/notes/<user>.assistant.json`.
+   A change stays flagged with its date (later use does not clear it). `tests/test_assistant_gui.py` (30 checks):
+   a record cut short, one edited in place, one deleted.
 6. GUI tools, the `open_view` IPC message, and the reload in the Simulation Environment.
 7. Docs: a README section ("Use FOSSEDAlab from an AI assistant") and the tutorial page
    `content/15-assistant.html`. The page covers setting it up (`claude mcp add ...`), what the assistant can do

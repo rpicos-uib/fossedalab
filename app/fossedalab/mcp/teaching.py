@@ -38,6 +38,9 @@ EDIT = """\
 8. You may change setups and make cells (undo_last takes back your last change). Say what you changed and where the
    person would do it themselves. In an exercise, let the student make the design changes; you check and explain.
    You cannot draw schematics or layouts: the person does that in xschem and KLayout.
+   Before anything that writes outside this workspace (copy_library, move_library into another workspace;
+   add_pdk), say exactly what will be written where, and go ahead only when the person says yes. For a PDK,
+   go through what detect_pdk found with them first, and run test_pdk after.
 """
 
 # tool -> (tutorial chapter slug, where it is in the GUI)
@@ -74,6 +77,13 @@ LEARN: dict[str, tuple[str, str]] = {
     "new_testbench": ("simulation", "Cell > New testbench for this cell..."),
     "delete_cell": ("getting-started", "Cell > Delete cell"),
     "rename_cell": ("getting-started", "Cell > Rename cell..."),
+    "copy_library": ("pdks", "In the other workspace: File > Import libraries... (copy)"),
+    "move_library": ("pdks", "In the other workspace: File > Import libraries... (copy); then here: "
+                             "right-click the library > Remove <library> from the workspace..."),
+    "list_workspaces": ("pdks", "File > Open workspace... (the recent ones are listed)"),
+    "detect_pdk": ("pdks", "Tools > Add a PDK... (pages 1-3: folder, what was found, the description)"),
+    "add_pdk": ("pdks", "Tools > Add a PDK... (page 4: Save)"),
+    "test_pdk": ("pdks", "Tools > Add a PDK... (page 4: Run the self-test); or Tools > Run self-test"),
     "add_note": ("", ""),
 }
 
