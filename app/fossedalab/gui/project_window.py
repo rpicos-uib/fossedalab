@@ -445,6 +445,7 @@ class ProjectWindow(tk.Toplevel):
         self.res_sorter = Sorter(self.res)
         rb = ttk.Frame(left)
         rb.pack(fill="x", pady=(4, 0), side="bottom", before=rbox)
+        ttk.Button(rb, text="Waveforms...", command=self.open_waves).pack(side="left", padx=(0, 6))
         ttk.Button(rb, text="Open results.csv", command=self.open_csv).pack(side="left")
         ttk.Button(rb, text="Terminal in run folder", command=self.open_folder).pack(side="left", padx=6)
         self.chart = FitImage(rp)              # follows the window and the dividers
@@ -899,6 +900,18 @@ class ProjectWindow(tk.Toplevel):
         d = self._run_dir()
         if d and d.is_dir():
             tools.open_terminal(d)
+
+    def open_waves(self) -> None:
+        """The waveform viewer on the selected step's runs."""
+        step = self._sel_step()
+        d = Path(self.results[step.name].rs.run_dir) if step and step.name in self.results else self._run_dir()
+        if not d or not d.is_dir() or d == (pj.run_root(self.ws, self.project.name) if self.project else None):
+            messagebox.showinfo("FOSSEDAlab", "Select a step that has run first (in Steps or in Results).",
+                                parent=self)
+            return
+        from .waveviewer import open_viewer
+        open_viewer(self, d, f"Waveforms: {self.project.name if self.project else ''}"
+                    + (f", step {step.name}" if step else ""))
 
 
 def _rename_ref(expr: str, old: str, new: str) -> str:

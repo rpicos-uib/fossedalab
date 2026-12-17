@@ -531,6 +531,14 @@ class SimEnvWindow(tk.Toplevel):
                     row=i, column=1, sticky="w")
         ttk.Label(f, style="Muted.TLabel", text=(
             "The same first seed gives the same samples: change it to draw a new set.")).pack(anchor="w")
+        kf = ttk.Frame(f, padding=(0, 8, 0, 0))
+        kf.pack(anchor="w")
+        self.mc_keep = tk.BooleanVar()
+        self.mc_keep_runs = tk.StringVar()
+        ttk.Checkbutton(kf, text="Keep the waveforms of the first", variable=self.mc_keep).pack(side="left")
+        ttk.Spinbox(kf, from_=1, to=100000, textvariable=self.mc_keep_runs, width=6).pack(side="left", padx=4)
+        ttk.Label(kf, text="runs, for the waveform viewer (about 0.3 MB each; the others are deleted)",
+                  style="Muted.TLabel").pack(side="left")
         ttk.Button(f, text="Run Monte Carlo", style="Accent.TButton",
                    command=lambda: self.run("montecarlo")).pack(anchor="w", pady=10)
 
@@ -555,8 +563,9 @@ class SimEnvWindow(tk.Toplevel):
         pw.add(self.hist, weight=3)
         rb = ttk.Frame(f)
         rb.pack(fill="x")
-        ttk.Button(rb, text="Open results.csv", command=self.open_csv).pack(side="left")
-        ttk.Button(rb, text="Terminal in run folder", command=self.open_folder).pack(side="left", padx=6)
+        ttk.Button(rb, text="Waveforms...", style="Accent.TButton", command=self.open_waves).pack(side="left")
+        ttk.Button(rb, text="Open results.csv", command=self.open_csv).pack(side="left", padx=6)
+        ttk.Button(rb, text="Terminal in run folder", command=self.open_folder).pack(side="left")
 
         # Log + progress
         lf = ttk.Frame(self, padding=8)
@@ -615,6 +624,8 @@ class SimEnvWindow(tk.Toplevel):
         self.mc_var.set(mc.variation)
         self.mc_seed.set(str(mc.seed))
         self.mc_jobs.set(str(mc.jobs))
+        self.mc_keep.set(mc.keep_waves)
+        self.mc_keep_runs.set(str(mc.keep_runs))
 
     def _fill_views(self) -> None:
         sch = self.ws.view_path(self.lib, self.cell, "schematic")
@@ -915,7 +926,9 @@ class SimEnvWindow(tk.Toplevel):
         if not raws:
             messagebox.showinfo("FOSSEDAlab", "Run nominal first: its waveforms are kept for viewing.", parent=self)
             return
-        tools.open_waveforms(raws[0])
+        from .waveviewer import open_viewer
+        open_viewer(self, d, f"Waveforms: {self.lib}/{self.cell}, nominal",
+                    [self.setup.wave] if self.setup.wave else None)
 
     # --- parametric sweep -----------------------------------------------------------------
 
@@ -1126,7 +1139,8 @@ class SimEnvWindow(tk.Toplevel):
         self.setup.sweep.corners = bool(self.sw_corners.get())
         try:
             self.setup.montecarlo = simenv.MonteCarlo(int(self.mc_runs.get()), self.mc_var.get(),
-                                                   int(self.mc_seed.get()), int(self.mc_jobs.get()))
+                                                   int(self.mc_seed.get()), int(self.mc_jobs.get()),
+                                                   bool(self.mc_keep.get()), int(self.mc_keep_runs.get() or 20))
             return True
         except ValueError:
             if not quiet:
@@ -1360,6 +1374,16 @@ class SimEnvWindow(tk.Toplevel):
     def open_folder(self) -> None:
         if self.last:
             tools.open_terminal(Path(self.last.run_dir))
+
+    def open_waves(self) -> None:
+        """The waveform viewer on the runs shown in Results (every run of them)."""
+        if not self.last:
+            messagebox.showinfo("FOSSEDAlab", "Run something first (Run nominal, corners...).", parent=self)
+            return
+        from .waveviewer import open_viewer
+        what = {"corners": "corners", "montecarlo": "Monte Carlo", "sweep": "sweep"}.get(self.last.kind, "nominal")
+        sel = [self.setup.wave] if self.setup.wave else None
+        open_viewer(self, Path(self.last.run_dir), f"Waveforms: {self.lib}/{self.cell}, {what}", sel)
 
     def open_schematic(self) -> None:
         tools.open_xschem(self.ws, self.ws.view_path(self.lib, self.cell, "schematic"))

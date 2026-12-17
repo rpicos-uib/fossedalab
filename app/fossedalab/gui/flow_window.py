@@ -98,6 +98,10 @@ class FlowWindow(tk.Toplevel):
         if self.on_done:
             self.on_done(res)
 
+    def _waves(self, raw: Path) -> None:
+        from .waveviewer import open_viewer
+        open_viewer(self, raw, f"Waveforms: {self.lib}/{self.cell}")
+
     def _button(self, text: str, cmd) -> None:
         ttk.Button(self.buttons, text=text, command=cmd).pack(side="left", padx=(0, 6))
 
@@ -120,7 +124,7 @@ class FlowWindow(tk.Toplevel):
             if sch and sch.is_file():
                 self._button("Open in xschem (graphs)", lambda: tools.open_xschem(ws, sch))
             for raw in out.get("raw", [])[:2]:
-                self._button(f"Waveforms: {Path(raw).name}", lambda r=raw: tools.open_waveforms(Path(r)))
+                self._button(f"Waveforms: {Path(raw).name}", lambda r=raw: self._waves(Path(r)))
         if res.log and Path(res.log).is_file():
             self._button("Full log", lambda: tools.open_editor(Path(res.log)))
         if res.run_dir:

@@ -544,6 +544,26 @@ def cmd_delete(ws: Workspace, args) -> int:
     return 0
 
 
+def cmd_waves(ws: Workspace, args) -> int:
+    """The waveform viewer on a .raw file or a run folder."""
+    import tkinter as tk
+    from .gui import style
+    from .gui.waveviewer import open_viewer
+
+    path = Path(args.path).expanduser().resolve()
+    if not path.exists():
+        raise FileNotFoundError(f"no such file or folder: {path}")
+    root = tk.Tk()
+    root.withdraw()
+    style.apply(root)
+    w = open_viewer(root, path, select=args.signal or None)
+    if w is None:
+        return 1
+    w.protocol("WM_DELETE_WINDOW", root.destroy)
+    verbose.mainloop(root, "the waveform viewer")
+    return 0
+
+
 def cmd_status(ws: Workspace, args) -> int:
     for lib in ws.libraries(include_pdk=False):
         for c in ws.cells(lib):
@@ -809,6 +829,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.set_defaults(func=cmd_delete)
 
     sub.add_parser("status", help="verification status of every cell").set_defaults(func=cmd_status)
+    s = sub.add_parser("waves", help="the waveform viewer on a .raw file or a run folder (every run in it)")
+    s.add_argument("path", help="a .raw file, or a run folder such as sim/<lib>/<cell>/corners")
+    s.add_argument("--signal", action="append", help="a signal to plot at once (repeat for more)")
+    s.set_defaults(func=cmd_waves)
 
     s = sub.add_parser("mcp", help="serve this workspace to an AI assistant (MCP over stdio): "
                        "read and run by default; every call is recorded in .fossedalab/assistant/")
@@ -840,7 +864,7 @@ def main(argv: list[str] | None = None) -> int:
     if not getattr(args, "func", None):
         args.func, args.supervisor, args.select = cmd_gui, False, None
     ws = workspace_from_env(args.workspace)
-    if args.func not in (cmd_gui, cmd_selftest, cmd_init, cmd_pdks, cmd_pdk_detect, cmd_mcp):
+    if args.func not in (cmd_gui, cmd_selftest, cmd_init, cmd_pdks, cmd_pdk_detect, cmd_mcp, cmd_waves):
         if not ws.exists():
             if ws.readonly:
                 sys.exit(f"fossedalab: no workspace in {ws.root}")

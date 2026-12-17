@@ -172,6 +172,10 @@ class MonteCarlo:
     variation: str = "mismatch"
     seed: int = 1
     jobs: int = 4
+    # the waveforms (.raw files) of the first keep_runs runs stay, for the
+    # waveform viewer; the others are deleted once read (disk: about 0.3 MB a run)
+    keep_waves: bool = False
+    keep_runs: int = 20
 
 
 @dataclass
@@ -386,6 +390,7 @@ def ensure_section(text: str, family: str, section: str) -> str:
 
 
 WAVE_FILE = "fossedalab_wave.txt"
+RAW_FILE = "fossedalab.raw"         # a run's waveforms when the testbench writes none
 
 
 _LET_RE = re.compile(r"^(\s*)let\s+([A-Za-z_]\w*)\s*=", re.I)
@@ -458,13 +463,40 @@ def add_measurements(text: str, outputs: list[Output], wave: str = "", wave_plot
     return text[:pos] + block + text[pos:]
 
 
+def writes_raw(text: str) -> bool:
+    """Does the netlist's .control block write a .raw file itself?"""
+    return bool(re.search(r"^\s*write\b", text, re.M | re.I))
+
+
+def save_raw(text: str, plots: list[str]) -> str:
+    """At the very end of the last .control block, write every plot of the run
+    into RAW_FILE, for the waveform viewer (after the measurements: setplot
+    changes the current plot)."""
+
+    lines = ["set appendwrite"]
+    for p in plots or [""]:
+        if p:
+            lines.append(f"setplot {p}")
+        lines.append(f"write {RAW_FILE}")
+    block = "* --- the run's waveforms, for the viewer (FOSSEDAlab) ---\n" + "\n".join(lines) + "\n"
+    ends = list(re.finditer(r"^\s*\.endc\b", text, re.M | re.I))
+    if not ends:
+        return text
+    pos = ends[-1].start()
+    return text[:pos] + block + text[pos:]
+
+
 def job_netlist(base: str, corner: Corner, variables: dict[str, str],
                 seed: int | None = None, variation: str | None = None,
                 outputs: list[Output] | None = None, wave: str = "",
-                extra: dict[str, str] | None = None, wave_plot: str = "") -> str:
-    """``extra``: values given by a project or a sweep point (they win over the corner's)."""
+                extra: dict[str, str] | None = None, wave_plot: str = "",
+                raw_plots: list[str] | None = None) -> str:
+    """``extra``: values given by a project or a sweep point (they win over the corner's).
+    ``raw_plots``: the testbench writes no .raw file: save these plots in one (save_raw)."""
 
     text = add_measurements(base, outputs or [], wave, wave_plot)
+    if raw_plots is not None:
+        text = save_raw(text, raw_plots)
     vars_ = dict(variables)
     vars_.update(corner.vars)
     vars_.update(extra or {})
@@ -539,7 +571,7 @@ def read_wave(path: Path) -> tuple[list[float], list[float]] | None:
     return (xs, ys) if xs else None
 
 
-def _run_job(work: Path, name: str, netlist: str, seed: int | None) -> JobResult:
+def _run_job(work: Path, name: str, netlist: str, seed: int | None, keep_raw: bool = True) -> JobResult:
     d = work / name
     d.mkdir(parents=True, exist_ok=True)
     net = d / "netlist.spice"
@@ -566,8 +598,12 @@ def _run_job(work: Path, name: str, netlist: str, seed: int | None) -> JobResult
     (d / "ngspice.log").write_text(log)
     errors = [ln for ln in log.splitlines() if re.match(r"^\s*(Error|ERROR)\b", ln)]
     vals = parse_results(log)
-    return JobResult(name, vals, not errors and bool(vals), errors[0] if errors else "", seed,
-                     read_wave(d / WAVE_FILE))
+    res = JobResult(name, vals, not errors and bool(vals), errors[0] if errors else "", seed,
+                    read_wave(d / WAVE_FILE))
+    if not keep_raw:
+        for r in d.glob("*.raw"):
+            r.unlink()
+    return res
 
 
 @dataclass
@@ -798,6 +834,7 @@ def prepare(ws: Workspace, lib: str, cell: str, setup: Setup, kind: str, netlist
         todo = [(f"run{i + 1:04d}", corner or Corner("nominal"), mc.seed + i) for i in range(mc.runs)]
     else:
         todo = [("nominal", Corner("nominal"), None)]
+    raw_plots = None if writes_raw(base) else an.plots(an.sync(setup.analyses, base))
     for name, c, seed in todo:
         extra: dict[str, str] = dict(fixed.get(name, {}))
         if inputs:
@@ -810,7 +847,8 @@ def prepare(ws: Workspace, lib: str, cell: str, setup: Setup, kind: str, netlist
             plan.inputs[name] = dict(got)
         plan.jobs.append((name, job_netlist(base, c, setup.variables, seed=seed,
                                              variation=plan.variation or None, outputs=setup.outputs,
-                                             wave=setup.wave, extra=extra, wave_plot=setup.wave_plot), seed))
+                                             wave=setup.wave, extra=extra, wave_plot=setup.wave_plot,
+                                             raw_plots=raw_plots), seed))
     return plan
 
 
@@ -828,8 +866,12 @@ def execute(plan: Plan, run_dir: Path, echo: Echo | None = None,
             "sweep": f"{len(plan.jobs)} sweep points" + (f" at {len(set(plan.corners.values()))} corners"
                                                          if plan.corners else "")}[plan.kind]
     echo(f"running {what}" + (f" ({len(plan.skipped)} without inputs)" if plan.skipped else ""))
+    keep: set[str] | None = None            # None: every run keeps its waveforms
+    if plan.kind == "montecarlo":
+        mc = setup.montecarlo
+        keep = {n for n, _, _ in plan.jobs[:max(0, int(mc.keep_runs))]} if mc.keep_waves else set()
     done = _parallel(run_dir, todo, 1 if plan.kind == "nominal" else (jobs or setup.montecarlo.jobs),
-                     echo, progress)
+                     echo, progress, keep)
     by_name = {r.name: r for r in done}
     results = [by_name.get(n) or JobResult(n, {}, False, plan.skipped.get(n, "not run"), s)
                for n, _, s in plan.jobs]
@@ -880,12 +922,14 @@ def run_nominal(ws: Workspace, lib: str, cell: str, setup: Setup | None = None,
 
 
 def _parallel(work: Path, jobs: list[tuple[str, str, int | None]], n: int, echo: Echo,
-              progress: Callable[[int, int], None] | None) -> list[JobResult]:
+              progress: Callable[[int, int], None] | None, keep: set[str] | None = None) -> list[JobResult]:
+    """``keep``: the runs whose .raw files stay (None: all)."""
     n = max(1, min(int(n or 1), os.cpu_count() or 1, len(jobs)))
     done = 0
     results: dict[str, JobResult] = {}
     with ThreadPoolExecutor(max_workers=n) as ex:
-        futs = {ex.submit(_run_job, work, name, net, seed): name for name, net, seed in jobs}
+        futs = {ex.submit(_run_job, work, name, net, seed, keep is None or name in keep): name
+                for name, net, seed in jobs}
         for fut in futs:
             r = fut.result()
             results[r.name] = r
