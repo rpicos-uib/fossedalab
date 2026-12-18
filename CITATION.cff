@@ -3,6 +3,7 @@ message: "If you use this software, please cite it as below."
 title: "FOSSEDAlab"
 version: 0.1.0
 date-released: 2026-12-18
+doi: https://doi.org/10.5281/zenodo.25400412
 license: Apache-2.0
 repository-code: "https://github.com/rpicos-uib/fossedalab"
 authors:
@@ -10,3 +11,4 @@ authors:
     given-names: Rodrigo
     orcid: "https://orcid.org/0000-0002-9167-6422"
     affiliation: "Universitat de les Illes Balears"
+    
