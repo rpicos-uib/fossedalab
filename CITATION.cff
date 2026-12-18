@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "FOSSEDAlab"
+version: 0.1.0
+date-released: 2026-12-18
+license: Apache-2.0
+repository-code: "https://github.com/rpicos-uib/fossedalab"
+authors:
+  - family-names: Picos
+    given-names: Rodrigo
+    orcid: "https://orcid.org/0000-0002-9167-6422"
+    affiliation: "Universitat de les Illes Balears"
